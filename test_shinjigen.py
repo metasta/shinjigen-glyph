@@ -91,6 +91,15 @@ class DatabaseTest(unittest.TestCase):
             if marker and prefix:
                 self.assertTrue(prefix.endswith(";"), r.number)
 
+    def test_chu_glyph(self):
+        # 925ページ。「註」の「主」は縦画が上の横画をまっすぐ貫く。
+        for key in ("註", "U+8A3B", "MJ024400"):
+            self.assertEqual(
+                [(r.number, r.mj) for r in sj.find(self.rows, key)],
+                [("7592", "MJ024400")],
+                key,
+            )
+
     def test_find(self):
         for key in ("憧", "2692'", "mj011936", "U+61A7"):
             self.assertEqual([r.number for r in sj.find(self.rows, key)], ["2692", "2692'"])
