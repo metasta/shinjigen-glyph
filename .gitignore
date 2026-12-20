@@ -1,0 +1,5 @@
+/source/
+*.[pP][dD][fF]
+.DS_Store
+__pycache__/
+/build/
