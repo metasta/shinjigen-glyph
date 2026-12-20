@@ -75,6 +75,15 @@ class DatabaseTest(unittest.TestCase):
             [("4541", "親字", "MJ016234"), ("4542", "別体", "MJ057964")],
         )
 
+    def test_sho_glyph(self):
+        # 734ページ。「稍」の「肖」の上部は、旧字5438「硝」と同じく左が払い、右が点。
+        for key in ("稍", "U+7A0D", "MJ019077"):
+            self.assertEqual(
+                [(r.number, r.mj) for r in sj.find(self.rows, key)],
+                [("5625", "MJ019077")],
+                key,
+            )
+
     def test_find(self):
         for key in ("憧", "2692'", "mj011936", "U+61A7"):
             self.assertEqual([r.number for r in sj.find(self.rows, key)], ["2692", "2692'"])
