@@ -58,6 +58,13 @@ class DatabaseTest(unittest.TestCase):
                 self.assertEqual(glyph, self.index[r.parent].glyph, r.number)
         self.assertTrue(self.index["4235"].note.startswith("浜の旧字(A);"))
 
+    def test_ri_glyphs(self):
+        # 614ページ。別体「漓」のつくりの中央から下りる画はほぼ垂直。
+        self.assertEqual(
+            [(r.number, r.kind, r.mj) for r in sj.find(self.rows, "漓")],
+            [("4541", "親字", "MJ016234"), ("4542", "別体", "MJ057964")],
+        )
+
     def test_find(self):
         for key in ("憧", "2692'", "mj011936", "U+61A7"):
             self.assertEqual([r.number for r in sj.find(self.rows, key)], ["2692", "2692'"])
