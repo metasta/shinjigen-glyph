@@ -43,6 +43,13 @@ class DatabaseTest(unittest.TestCase):
             [("2565", "親字", "MJ011623"), ("2566", "別体", "MJ001251")],
         )
 
+    def test_ki_glyphs(self):
+        # 470ページ。「晷」の中央右に縦画と横画があるのは俗字3341。
+        self.assertEqual(
+            [(r.number, r.kind, r.mj) for r in sj.find(self.rows, "晷")],
+            [("3340", "親字", "MJ013317"), ("3341", "俗字", "MJ013316")],
+        )
+
     def test_find(self):
         for key in ("憧", "2692'", "mj011936", "U+61A7"):
             self.assertEqual([r.number for r in sj.find(self.rows, key)], ["2692", "2692'"])
