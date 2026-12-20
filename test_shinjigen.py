@@ -109,6 +109,15 @@ class DatabaseTest(unittest.TestCase):
                 key,
             )
 
+    def test_ketsu_glyph(self):
+        # 970ページ。「趹」の「夬」は右払いが左払いを横切らない。
+        for key in ("趹", "U+8DB9", "MJ068068"):
+            self.assertEqual(
+                [(r.number, r.mj) for r in sj.find(self.rows, key)],
+                [("7973", "MJ068068")],
+                key,
+            )
+
     def test_find(self):
         for key in ("憧", "2692'", "mj011936", "U+61A7"):
             self.assertEqual([r.number for r in sj.find(self.rows, key)], ["2692", "2692'"])
