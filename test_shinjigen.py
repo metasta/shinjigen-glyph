@@ -58,6 +58,16 @@ class DatabaseTest(unittest.TestCase):
                 self.assertEqual(glyph, self.index[r.parent].glyph, r.number)
         self.assertTrue(self.index["4235"].note.startswith("浜の旧字(A);"))
 
+    def test_kai_glyphs(self):
+        # 603ページ。親字と俗字はともに U+6F11 で、MJ文字図形名が異なる。
+        for key in ("漑", "U+6F11", "MJ015819"):
+            self.assertEqual(
+                [(r.number, r.kind, r.mj, r.ucs, r.glyph) for r in sj.find(self.rows, key)],
+                [("4416", "親字", "MJ015816", "U+6F11", "漑"),
+                 ("4417", "俗字", "MJ015819", "U+6F11", "漑")],
+                key,
+            )
+
     def test_ri_glyphs(self):
         # 614ページ。別体「漓」のつくりの中央から下りる画はほぼ垂直。
         self.assertEqual(
