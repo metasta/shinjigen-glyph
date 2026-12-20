@@ -29,6 +29,13 @@ class DatabaseTest(unittest.TestCase):
             r = self.index[n]
             self.assertEqual((r.parent, r.kind, r.page), (parent, kind, page), n)
 
+    def test_hachi_glyphs(self):
+        # 94ページ。右払いが短い横画から始まるのは旧字だけ。
+        self.assertEqual(
+            [(r.number, r.kind, r.mj) for r in sj.find(self.rows, "八")],
+            [("489", "新字", "MJ007274"), ("490", "旧字", "MJ007273")],
+        )
+
     def test_find(self):
         for key in ("憧", "2692'", "mj011936", "U+61A7"):
             self.assertEqual([r.number for r in sj.find(self.rows, key)], ["2692", "2692'"])
