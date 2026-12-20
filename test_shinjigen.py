@@ -127,6 +127,15 @@ class DatabaseTest(unittest.TestCase):
                 key,
             )
 
+    def test_so_glyph(self):
+        # 1,124ページ。「馺」の見出しでは「及」の上の横画が左に突き出ない。
+        for key in ("馺", "U+99BA", "MJ028636"):
+            self.assertEqual(
+                [(r.number, r.mj) for r in sj.find(self.rows, key)],
+                [("9340", "MJ028636")],
+                key,
+            )
+
     def test_find(self):
         for key in ("憧", "2692'", "mj011936", "U+61A7"):
             self.assertEqual([r.number for r in sj.find(self.rows, key)], ["2692", "2692'"])
