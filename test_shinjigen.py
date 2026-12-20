@@ -1,4 +1,5 @@
 import csv
+import json
 import sqlite3
 import unittest
 from contextlib import closing
@@ -49,6 +50,9 @@ class DatabaseTest(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             directory = Path(tmp)
             sj.build(self.rows, directory)
+            html = (directory / "shinjigen.html").read_text(encoding="utf-8")
+            data = html.split("const data = ", 1)[1].split(";\n", 1)[0]
+            self.assertEqual(json.loads(data), [list(r) for r in self.rows])
             with (directory / "shinjigen.tsv").open(encoding="utf-8", newline="") as f:
                 reader = csv.reader(f, delimiter="\t")
                 self.assertEqual(next(reader), list(sj.Entry._fields))

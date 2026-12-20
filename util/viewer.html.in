@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>新字源字形表</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#202923;--muted:#52625c;--rule:#cdcfc5;--jade:#145a4c;--paper:#f8f7f1}
+body{margin:0;color:var(--ink);background:var(--paper);font:16px/1.6 system-ui,sans-serif}
+main{max-width:1020px;margin:auto;padding:36px 24px 80px}
+header{border-top:4px solid var(--ink);padding-top:20px}
+h1,.glyph{font-family:"IPAmj明朝","Hiragino Mincho ProN","Yu Mincho",serif}
+h1{font-size:clamp(30px,5vw,44px);letter-spacing:.1em;margin:0 0 4px}
+small,p,.place{color:var(--muted);font-size:14px}
+p{margin:6px 0 18px}
+.filters,nav,.examples{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+button,input,select{font:inherit;color:inherit;border:1px solid #a3afa8;border-radius:4px;padding:9px 12px;background:white}
+button,select{cursor:pointer}
+button:hover:not(:disabled),button:focus-visible{border-color:var(--jade);color:var(--jade);background:#edf4ee}
+button:disabled{opacity:.45;cursor:default}
+input{flex:1;min-width:220px}
+.examples{margin:10px 0 24px;gap:8px}
+.examples button{padding:2px 9px;font-size:14px;background:transparent}
+nav{padding:12px 0;border-top:1px solid var(--rule)}
+nav button{padding:4px 14px}
+#summary{flex:1;color:var(--jade);font-weight:600;font-size:15px}
+article{margin-bottom:16px;background:#fff;border:1px solid var(--rule);border-top:2px solid var(--jade)}
+.entry{padding:12px 16px;display:grid;align-items:center;gap:12px;grid-template-columns:64px 68px 58px 140px 1fr}
+.entry+.entry{border-top:1px solid #e7e8e2}
+.entry:first-child{background:#f0f4ee}
+.glyph{text-align:center;font-size:40px;line-height:1.4}
+.kind{font-weight:600;color:var(--jade)}
+.code,.num{font:14px/1.55 ui-monospace,monospace;overflow-wrap:anywhere}
+.note{font-size:15px;overflow-wrap:anywhere}
+.place{display:block;font-size:12px}
+.hit{box-shadow:inset 4px 0 #bc4b32}
+@media(max-width:680px){
+ main{padding:16px 12px 40px}
+ .entry{padding:10px 8px;gap:7px;grid-template-columns:52px 58px 42px 1fr}
+ .note{grid-column:1/-1}
+ .note:empty{display:none}
+ .filters input{flex-basis:100%;min-width:0}
+ .filters select{flex:1;padding:7px 4px}
+ .glyph{font-size:33px}
+ .num,.code{font-size:13px}
+ #summary{flex-basis:100%}
+}
+</style>
+<main>
+<header>
+<small>角川書店『角川 新字源 改訂版』第24版（1997年）</small>
+<h1>新字源字形表</h1>
+<p>親字ごとに掲出字形をまとめました。表示はフォントによって変わります。字形の区別にはMJ文字図形名と註をご覧ください。</p>
+</header>
+<div class="filters">
+<input type="search" id="query" aria-label="検索語" placeholder="漢字、検字番号、MJ文字図形名、UCS" autocomplete="off">
+<select id="mode" aria-label="検索対象"><option value="key">漢字・番号</option><option value="note">備考の部分一致</option><option value="page">本文ページ</option></select>
+<select id="kind" aria-label="種別"><option value="">すべての種別</option></select>
+<button id="reset">クリア</button>
+</div>
+<div class="examples"><small>検索例</small>
+<button>弁</button><button>2692'</button><button>MJ023112</button><button>U+8AAA</button>
+<button data-mode="note" data-value="？">疑問符のある註</button>
+<button data-mode="key" data-value="--------">MJ未記載</button>
+</div>
+<nav><span id="summary" role="status"></span><button id="previous">前へ</button><button id="next">次へ</button></nav>
+<div id="results"></div>
+</main>
+<script>
+"use strict";
+const data = /*ENTRIES*/[];
+const $ = id => document.getElementById(id);
+const byParent = new Map();
+for(const row of data){
+  if(!byParent.has(row[4])) byParent.set(row[4], []);
+  byParent.get(row[4]).push(row);
+}
+for(const name of new Set(data.map(r=>r[5]))) $("kind").add(new Option(name,name));
+const limit = 30;
+let start = 0;
+function matches([n,m,u,g,p,k,t,page],q,mode,kind){
+  if(kind && k!==kind) return false;
+  if(!q) return true;
+  if(mode==="note") return t.includes(q);
+  if(mode==="page") return String(page)===q;
+  return n===q || m===q.toUpperCase() || u===q.toUpperCase() || g===q || [...g][0]===q;
+}
+function part(container,cls,text){
+  const el=document.createElement("div");
+  el.className=cls;
+  el.textContent=text;
+  container.append(el);
+  return el;
+}
+function render(){
+  const q=$("query").value.trim(), mode=$("mode").value, kind=$("kind").value;
+  const hits=data.filter(row=>matches(row,q,mode,kind));
+  const numbers=new Set(hits.map(r=>r[0])), parents=[...new Set(hits.map(r=>r[4]))];
+  const out=$("results");
+  out.replaceChildren();
+  const end=Math.min(start+limit,parents.length);
+  $("summary").textContent=hits.length.toLocaleString("ja")+"件一致 ／ "+parents.length.toLocaleString("ja")+"組"+(end?"　"+(start+1)+"–"+end+"組目":"");
+  $("previous").disabled=start===0;
+  $("next").disabled=end>=parents.length;
+  if(!hits.length) part(out,"note","該当する字形がありません。検索対象や種別をご確認ください。");
+  for(const parent of parents.slice(start,end)){
+    const group=document.createElement("article");
+    for(const [n,m,u,g,p,k,t,page] of byParent.get(parent)){
+      const line=part(group,"entry"+((q||kind)&&numbers.has(n)?" hit":""),"");
+      part(line,"glyph",g==="-"?"□":g);
+      const num=part(line,"num",n);
+      part(num,"place",page+"頁");
+      part(line,"kind",k);
+      const code=part(line,"code",m);
+      const vs=[...g][1];
+      part(code,"code",u+(vs?" U+"+vs.codePointAt(0).toString(16).toUpperCase():""));
+      part(line,"note",t);
+    }
+    out.append(group);
+  }
+}
+function refresh(){start=0;render()}
+function setQuery(q,mode){
+  $("mode").value=mode;
+  $("kind").value="";
+  $("query").value=q;
+  $("query").placeholder={key:"漢字、検字番号、MJ文字図形名、UCS",note:"備考に含まれる語句",page:"本文ページ（例 643）"}[mode];
+  refresh();
+}
+$("query").oninput=refresh;
+$("mode").onchange=()=>setQuery("",$("mode").value);
+$("kind").onchange=refresh;
+$("reset").onclick=()=>setQuery("","key");
+$("previous").onclick=()=>{start-=limit;render()};
+$("next").onclick=()=>{start+=limit;render()};
+for(const b of document.querySelectorAll(".examples button")){
+  b.onclick=()=>setQuery(b.dataset.value||b.textContent,b.dataset.mode||"key");
+}
+render();
+</script>
+</html>

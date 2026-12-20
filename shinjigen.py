@@ -1,7 +1,8 @@
-"""新字源字形表の検査、検索、TSV・SQLite 出力。"""
+"""新字源字形表の検査、検索、HTML・TSV・SQLite 出力。"""
 
 import argparse
 import csv
+import json
 import re
 import sqlite3
 import sys
@@ -160,7 +161,11 @@ def build(rows, directory):
                      None if r.ucs == "-" else r.ucs, None if r.glyph == "-" else r.glyph,
                      r.parent, r.kind, r.note, r.page) for i, r in enumerate(rows, 1)
                 ))
-        for path in (tsv, db):
+        html = Path(temp) / "shinjigen.html"
+        template = (ROOT / "util" / "viewer.html.in").read_text(encoding="utf-8")
+        data = json.dumps(rows, ensure_ascii=False).replace("<", r"\u003c")
+        html.write_text(template.replace("/*ENTRIES*/[]", data), encoding="utf-8")
+        for path in (tsv, db, html):
             path.replace(directory / path.name)
 
 
@@ -168,7 +173,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("check", help="全行を検査")
-    commands.add_parser("build", help="build/ に TSV と SQLite を生成")
+    commands.add_parser("build", help="build/ に HTML、TSV と SQLite を生成")
     query = commands.add_parser("find", help="検字番号・MJ文字図形名・UCS・漢字で親字と異体字を検索")
     query.add_argument("key", help="検索する値")
     query.add_argument("--note", action="store_true", help="備考の部分一致で該当行だけを表示")
@@ -181,7 +186,7 @@ def main():
             return 0 if hits else 1
         if args.command == "build":
             build(rows, ROOT / "build")
-            print("build/ にTSV、SQLiteを生成しました")
+            print("build/ に閲覧用HTML、TSV、SQLiteを生成しました")
         print(f"{len(rows):,}件、親字・新字 {sum(r.kind in HEADS for r in rows):,}件")
     except (ValueError, OSError, sqlite3.Error) as e:
         parser.error(str(e))
