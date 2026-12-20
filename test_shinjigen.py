@@ -84,6 +84,13 @@ class DatabaseTest(unittest.TestCase):
                 key,
             )
 
+    def test_input_note_separator(self):
+        # 原典からの抜粋と入力者註を区切る。5085「疏」では区切りが抜けていた。
+        for r in self.rows:
+            prefix, marker, _ = r.note.partition("入力者註：")
+            if marker and prefix:
+                self.assertTrue(prefix.endswith(";"), r.number)
+
     def test_find(self):
         for key in ("憧", "2692'", "mj011936", "U+61A7"):
             self.assertEqual([r.number for r in sj.find(self.rows, key)], ["2692", "2692'"])
