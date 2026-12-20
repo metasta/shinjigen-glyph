@@ -50,6 +50,14 @@ class DatabaseTest(unittest.TestCase):
             [("3340", "親字", "MJ013317"), ("3341", "俗字", "MJ013316")],
         )
 
+    def test_old_form_labels(self):
+        # （A）（B）などの区別を記す備考では、冒頭の字は新字を指す。
+        for r in self.rows:
+            glyph, sep, _ = r.note.partition("の旧字(")
+            if sep:
+                self.assertEqual(glyph, self.index[r.parent].glyph, r.number)
+        self.assertTrue(self.index["4235"].note.startswith("浜の旧字(A);"))
+
     def test_find(self):
         for key in ("憧", "2692'", "mj011936", "U+61A7"):
             self.assertEqual([r.number for r in sj.find(self.rows, key)], ["2692", "2692'"])
