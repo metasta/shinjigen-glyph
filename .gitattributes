@@ -1,0 +1,3 @@
+# 空の第7列を表す行末のタブを保持する。
+shinjigen.*.txt text eol=lf whitespace=-blank-at-eol
+*.tsv text eol=lf
