@@ -118,6 +118,15 @@ class DatabaseTest(unittest.TestCase):
                 key,
             )
 
+    def test_hei_glyph(self):
+        # 1,018ページ。「邴」の見出しでは「丙」の中央の画が上で細い。
+        for key in ("邴", "U+90B4", "MJ026269"):
+            self.assertEqual(
+                [(r.number, r.mj) for r in sj.find(self.rows, key)],
+                [("8427", "MJ026269")],
+                key,
+            )
+
     def test_find(self):
         for key in ("憧", "2692'", "mj011936", "U+61A7"):
             self.assertEqual([r.number for r in sj.find(self.rows, key)], ["2692", "2692'"])
