@@ -100,6 +100,15 @@ class DatabaseTest(unittest.TestCase):
                 key,
             )
 
+    def test_zei_glyph(self):
+        # 962ページの見出しと963ページの熟語で「贅」の左上の横画の長さが異なる。
+        for key in ("贅", "U+8D05", "MJ025118"):
+            self.assertEqual(
+                [(r.number, r.mj) for r in sj.find(self.rows, key)],
+                [("7931", "MJ025118")],
+                key,
+            )
+
     def test_find(self):
         for key in ("憧", "2692'", "mj011936", "U+61A7"):
             self.assertEqual([r.number for r in sj.find(self.rows, key)], ["2692", "2692'"])
