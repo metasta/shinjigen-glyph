@@ -1,11 +1,14 @@
-"""新字源字形表の検査、検索、TSV 出力。"""
+"""新字源字形表の検査、検索、TSV・SQLite 出力。"""
 
 import argparse
 import csv
 import re
+import sqlite3
 import sys
+from contextlib import closing
 from itertools import groupby
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parent
@@ -124,10 +127,48 @@ def write_tsv(rows, stream):
     writer.writerows(rows)
 
 
+def build(rows, directory):
+    directory.mkdir(exist_ok=True)
+    with TemporaryDirectory(dir=directory) as temp:
+        tsv = Path(temp) / "shinjigen.tsv"
+        db = Path(temp) / "shinjigen.sqlite3"
+        with tsv.open("w", encoding="utf-8", newline="") as f:
+            write_tsv(rows, f)
+        with closing(sqlite3.connect(db)) as con:
+            con.executescript("""
+                PRAGMA foreign_keys = ON;
+                CREATE TABLE entries (
+                    position INTEGER PRIMARY KEY,
+                    number TEXT NOT NULL UNIQUE,
+                    mj TEXT UNIQUE, ucs TEXT, glyph TEXT,
+                    parent TEXT NOT NULL REFERENCES entries(number),
+                    kind TEXT NOT NULL, note TEXT NOT NULL, page INTEGER NOT NULL
+                );
+                CREATE INDEX by_parent ON entries(parent);
+                CREATE INDEX by_ucs ON entries(ucs);
+                CREATE INDEX by_glyph ON entries(glyph);
+                CREATE INDEX by_kind ON entries(kind);
+                CREATE INDEX by_page ON entries(page);
+                CREATE VIEW variants AS
+                    SELECT e.*, p.glyph AS parent_glyph, p.mj AS parent_mj
+                    FROM entries AS e JOIN entries AS p ON e.parent = p.number
+                    WHERE e.number <> e.parent;
+            """)
+            with con:
+                con.executemany("INSERT INTO entries VALUES (?,?,?,?,?,?,?,?,?)", (
+                    (i, r.number, None if r.mj == "--------" else r.mj,
+                     None if r.ucs == "-" else r.ucs, None if r.glyph == "-" else r.glyph,
+                     r.parent, r.kind, r.note, r.page) for i, r in enumerate(rows, 1)
+                ))
+        for path in (tsv, db):
+            path.replace(directory / path.name)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("check", help="全行を検査")
+    commands.add_parser("build", help="build/ に TSV と SQLite を生成")
     query = commands.add_parser("find", help="検字番号・MJ文字図形名・UCS・漢字で親字と異体字を検索")
     query.add_argument("key", help="検索する値")
     query.add_argument("--note", action="store_true", help="備考の部分一致で該当行だけを表示")
@@ -138,6 +179,9 @@ def main():
             hits = find(rows, args.key, args.note)
             write_tsv(hits, sys.stdout)
             return 0 if hits else 1
+        if args.command == "build":
+            build(rows, ROOT / "build")
+            print("build/ にTSV、SQLiteを生成しました")
         print(f"{len(rows):,}件、親字・新字 {sum(r.kind in HEADS for r in rows):,}件")
     except (ValueError, OSError, sqlite3.Error) as e:
         parser.error(str(e))

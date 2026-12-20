@@ -1,4 +1,9 @@
+import csv
+import sqlite3
 import unittest
+from contextlib import closing
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import shinjigen as sj
 
@@ -39,6 +44,26 @@ class DatabaseTest(unittest.TestCase):
             text = "1\tMJ006294\tU+4E00\t一\t1\t親字\t".replace(before, after)
             with self.assertRaises(ValueError):
                 sj.parse(text, {1: 1})
+
+    def test_exports(self):
+        with TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            sj.build(self.rows, directory)
+            with (directory / "shinjigen.tsv").open(encoding="utf-8", newline="") as f:
+                reader = csv.reader(f, delimiter="\t")
+                self.assertEqual(next(reader), list(sj.Entry._fields))
+                self.assertEqual(list(reader), [list(map(str, r)) for r in self.rows])
+            with closing(sqlite3.connect(directory / "shinjigen.sqlite3")) as db:
+                self.assertEqual(db.execute("PRAGMA integrity_check").fetchone(), ("ok",))
+                self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+                data = db.execute("""
+                    SELECT number, coalesce(mj,'--------'), coalesce(ucs,'-'),
+                           coalesce(glyph,'-'), parent, kind, note, page
+                    FROM entries ORDER BY position
+                """).fetchall()
+                self.assertEqual(data, self.rows)
+                self.assertEqual(db.execute("SELECT count(*) FROM variants").fetchone(), (2749,))
+
 
 if __name__ == "__main__":
     unittest.main()
