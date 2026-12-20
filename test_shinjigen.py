@@ -36,6 +36,13 @@ class DatabaseTest(unittest.TestCase):
             [("489", "新字", "MJ007274"), ("490", "旧字", "MJ007273")],
         )
 
+    def test_hai_glyphs(self):
+        # 377ページ。「非」の左下の画が縦画の右に突き出るのは別体だけ。
+        self.assertEqual(
+            [(r.number, r.kind, r.mj) for r in sj.find(self.rows, "㥱")],
+            [("2565", "親字", "MJ011623"), ("2566", "別体", "MJ001251")],
+        )
+
     def test_find(self):
         for key in ("憧", "2692'", "mj011936", "U+61A7"):
             self.assertEqual([r.number for r in sj.find(self.rows, key)], ["2692", "2692'"])
