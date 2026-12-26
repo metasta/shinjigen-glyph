@@ -397,9 +397,9 @@ function renderRelations(q,out){
       }
     }else if(kind==="加える"){
       const [where,component]=detail.includes("、")?detail.split("、"):["",detail];
-      const location=where==="上部に" || where==="足に";
+      const location=["上部に","上方に","足に"].includes(where);
       if(prefix) title.append(prefix+"、");
-      if(where && !location) title.append(where+"、");
+      if(where && !location) title.append(where==="常用漢字"?"常用漢字では、":where+"、");
       title.append(second,location?"の"+where:"に",component+"を加えて",first,"とした");
       detail="";
     }else if(kind==="改める"){

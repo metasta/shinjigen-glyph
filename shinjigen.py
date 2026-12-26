@@ -232,7 +232,7 @@ KAWARU_QUALIFIERS = {
 # 同じ関係を表す活用形や表記をまとめる。採否は各関係の照合関数で決める。
 CHANGE_MARKERS = {"変わる": ("変わ", "かわる", "かわった", "変じて"), "変える": ("変え",),
                   "省略形": ("省略形", "省略体"), "省略": ("省略", "省いた"),
-                  "加える": ("加え",), "改める": ("改め",)}
+                  "加える": ("加え", "増した", "一線を引き"), "改める": ("改め",)}
 CHANGE_QUALIFIERS = {
     "変わる": KAWARU_QUALIFIERS,
     "改める": {"のち", "のち、省略形", "旧字", "常用漢字", "楷書", "音符", "意符",
@@ -324,6 +324,11 @@ def supports_kawari(body, source, a, ga, gb, qualifier):
 
 def supports_addition(part, source, a, ga, b, gb, qualifier, index):
     body = re.sub(r"\(MJ[0-9]{6}\)", "", part)
+    if "一画を増した" in body:
+        return (a == source and qualifier == "常用漢字、一画"
+                and f"常用漢字は古字{gb}に一画を増した" in body)
+    if "一線を引き" in body:
+        return a == source and qualifier == "上方に、一線" and f"{gb}の上方に一線を引き" in body
     position, _, component = qualifier.rpartition("、")
     if (ga == gb or not re.fullmatch(r".[\U000E0100-\U000E01EF]?", component) and component not in {
             "一線", "二線", "一点", "点二つ", "手（扌）", "子と止", "皿と竹", "口または日",

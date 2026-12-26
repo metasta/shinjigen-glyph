@@ -285,8 +285,8 @@ class DatabaseTest(unittest.TestCase):
     def test_relations(self):
         records = sj.read_relations(self.rows)
         self.assertEqual(len(records), len(set(records)))
-        self.assertEqual(len(records), 1614)
-        self.assertEqual(len({r[:6] for r in records}), 1511)
+        self.assertEqual(len(records), 1616)
+        self.assertEqual(len({r[:6] for r in records}), 1513)
         self.assertEqual({r.relation for r in records}, sj.RELATIONS)
         for r in records:
             self.assertIn(r.evidence, sj.split_note(self.index[r.source_number].note)[0])
@@ -390,7 +390,7 @@ class DatabaseTest(unittest.TestCase):
         records = sj.read_relations(self.rows)
         unlisted = [r for r in records if r.object == "-"]
         self.assertEqual(Counter(r.relation for r in unlisted),
-                         {"くずれ": 1, "俗字": 10, "別体": 3, "別字": 25, "加える": 52, "原字": 27, "原形": 1,
+                         {"くずれ": 1, "俗字": 10, "別体": 3, "別字": 25, "加える": 53, "原字": 27, "原形": 1,
                           "変わった形": 124, "変わる": 17, "変形": 5, "改める": 4, "混用": 4, "異体": 2, "異形": 1,
                           "省略": 6, "省略形": 61, "誤字": 3, "通用": 3})
         for r in unlisted:
@@ -1051,9 +1051,12 @@ class DatabaseTest(unittest.TestCase):
     def test_additions_and_revisions(self):
         records = sj.read_relations(self.rows)
         candidates = {r.number for r in self.rows if re.search("加え|改め", sj.split_note(r.note)[0])}
-        hits = [r for r in records if r.relation in {"加える", "改める"}]
+        all_changes = [r for r in records if r.relation in {"加える", "改める"}]
+        hits = [r for r in all_changes if r.source_number in candidates]
         self.assertEqual(len(candidates), 266)
-        self.assertTrue(all(r.source_number in candidates for r in hits))
+        self.assertEqual(len({r.source_number for r in hits}), 203)
+        self.assertEqual([(r.source_number, r.qualifier) for r in all_changes if r not in hits],
+                         [("445", "上方に、一線"), ("7879", "常用漢字、一画")])
         self.assertEqual(Counter(r.relation for r in hits), {"加える": 188, "改める": 21})
         self.assertFalse(any(r.source_number in {"366", "2331", "4703", "9109"} for r in hits))
         self.assertEqual([(r.subject, r.object) for r in hits if r.source_number == "1393"],
