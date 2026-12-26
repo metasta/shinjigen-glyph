@@ -119,13 +119,21 @@ def split_note(note):
     return source.removesuffix(";"), comment
 
 
-# 別字・通用・混用は、二字を対等に扱う記述を掲載順に並べる。
-SYMMETRIC = {"別字", "通用", "混用"}
-RELATIONS = SYMMETRIC | {"俗字", "本字"}
-SECTIONS = {"なりたち": "なりたち：", "意味": "意味：", "参考": "（参考）", "部首解説": "部首解説："}
+RELATIONS = {"別字", "通用", "混用", "俗字", "本字"}
+SECTIONS = {
+    "なりたち": "なりたち：", "意味": "意味：", "参考": "（参考）",
+    "部首解説": "部首解説：", "熟語": "熟語：",
+}
 # 限定は原則として備考の語句を使う。離れた箇所をまとめた場合は両方を照合する。
 QUALIFIERS = {
     "-": (), "もと": ("もと",), "本来": ("本来",), "のち": ("のち",),
+    "「亘」の意味「二」": ("二、桓に通じ用いる",),
+    "「佔」の「しめる」の意で、俗に": ("しめる。俗に",),
+    "「外」の音符": ("音符夕（月が夕と混用",), "熟語「否徳」": ("【否徳】",),
+    "「干」の「ふせぐ」の意": ("ふせぐ意",), "誤って": ("誤って",),
+    "古くから、俗に誤って": ("古くから、俗に誤って",), "周代ごろから": ("周代ごろから",),
+    "「玖」の語義②": ("②九に通用",), "俗に": ("俗に",), "転じて": ("転じて",),
+    "六朝ごろ以後": ("六朝ごろ以後",), "現在": ("現在",),
     "「羡」は地名（い）": ("羡（い、地名）",), "説文では": ("説文では",),
     "「咯」は言い争う、また、雉の鳴く声の意": ("咯は、言い争う、また、雉の鳴く声の意",),
     "「謚」はもと、わらうさまの意": ("謚はもと、わらうさまの意",),
@@ -146,10 +154,26 @@ class Relation(NamedTuple):
     evidence: str
 
 
+def supports_pair(part, source, kind, entries):
+    numbers = {entry.number for entry in entries}
+    if kind == "通用" and part.startswith("旧字は"):
+        # 新字の備考でも「旧字は」と明記した説明は旧字に結び付ける。
+        old = [e for e in entries if e.kind == "旧字" and e.parent == source]
+        if old:
+            source = old[0].number
+        elif any(e.number == source and e.kind == "新字" for e in entries):
+            return False
+    if source not in numbers:
+        # 「外」の音符のように、見出しとは別の二字の混用を説明する場合。
+        if kind != "混用" or len(entries) != 2:
+            return False
+    return all(e.number == source or e.glyph in part for e in entries)
+
+
 def read_relations(rows, path=ROOT / "relations.tsv"):
     index = {r.number: r for r in rows}
     position = {r.number: i for i, r in enumerate(rows)}
-    bases = {r.glyph[0] for r in rows}
+    listed = {g for r in rows for g in (r.glyph, r.glyph[0])}
     # 本文が次のページに続く場合は、次の親字が始まるページまでを許す。
     last_page = {}
     end = 1176
@@ -172,9 +196,10 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
             # 見出しのない字はBだけに許す。備考にある字または字形説明をそのまま残す。
             endpoints = [(a, ga)]
             if b == "-":
-                ideograph = len(gb) == 1 and unicodedata.name(gb, "").startswith(
-                    ("CJK UNIFIED IDEOGRAPH-", "CJK COMPATIBILITY IDEOGRAPH-"))
-                if (kind != "別字" or gb in bases
+                ideograph = (re.fullmatch(r".[\U000E0100-\U000E01EF]?", gb)
+                             and unicodedata.name(gb[0], "").startswith(
+                                 ("CJK UNIFIED IDEOGRAPH-", "CJK COMPATIBILITY IDEOGRAPH-")))
+                if (kind not in {"別字", "通用", "混用"} or gb in listed
                         or not (ideograph or re.fullmatch(r"※\([^)]+\)", gb))):
                     raise ValueError(f"{at}: 見出しのない相手字が不正 {gb}")
             else:
@@ -184,20 +209,34 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
                     raise ValueError(f"{at}: 検字番号と漢字を確認してください {number} {glyph}")
             if a == b or kind not in RELATIONS or qualifier not in QUALIFIERS:
                 raise ValueError(f"{at}: 二字の関係または限定が不正")
-            if b != "-" and kind in SYMMETRIC and position[a] > position[b]:
-                raise ValueError(f"{at}: {kind}の二字は掲載順に指定してください")
-            if source not in index or source not in (a, b) or section not in SECTIONS:
+            if source not in index or section not in SECTIONS:
                 raise ValueError(f"{at}: 出典の検字番号または欄が不正")
             if not page.isdecimal() or not index[source].page <= int(page) <= last_page[source]:
                 raise ValueError(f"{at}: 出典の本文ページが範囲外")
             body, _ = split_note(index[source].note)
             prefix = SECTIONS[section]
-            other = gb if source == a else ga
-            excerpts = [part[len(prefix):] for part in body.split(";")
-                        if part.startswith(prefix) and kind in part and other in part
-                        and all(word in part for word in QUALIFIERS[qualifier])]
+            entries = [index[n] for n, _ in endpoints]
+            excerpts = []
+            for text in body.split(";"):
+                if not text.startswith(prefix):
+                    continue
+                part = text[len(prefix):]
+                if kind not in part and not (kind == "通用" and "に通じ用いる" in part):
+                    continue
+                if b == "-" and gb not in part:
+                    continue
+                if not supports_pair(part, source, kind, entries):
+                    continue
+                if all(word in part for word in QUALIFIERS[qualifier]):
+                    excerpts.append(part)
             if len(excerpts) != 1:
                 raise ValueError(f"{at}: 底本の記述から根拠を一つに特定できません")
+            # 「AはBに通用する」では、掲載順によらずAを先に置く。
+            if kind == "通用" and re.search("に通用|に通じ用いる", excerpts[0]):
+                if source != a:
+                    raise ValueError(f"{at}: 通用の向きを確認してください")
+            elif b != "-" and kind in {"別字", "通用", "混用"} and position[a] > position[b]:
+                raise ValueError(f"{at}: {kind}の二字は掲載順に指定してください")
             key = (a, kind, b, gb, source, section)
             if key in seen:
                 raise ValueError(f"{at}: 同じ関係と出典が重複")
@@ -240,12 +279,12 @@ def matches_unlisted(record, key):
     if record.object != "-" or not key:
         return False
     glyph = record.object_glyph
-    if len(glyph) != 1:
+    if glyph.startswith("※("):
         return key == glyph
     code = key.upper()
     if re.fullmatch("MJ[0-9]{6}", code):
         return f"{glyph}({code})" in record.evidence
-    return glyph == key or code == f"U+{ord(glyph):04X}"
+    return key in (glyph, glyph[0]) or code == f"U+{ord(glyph[0]):04X}"
 
 
 def find_relations(rows, relations, key=None, relation=None):
