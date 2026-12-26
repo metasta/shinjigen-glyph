@@ -97,6 +97,7 @@ nav.single button{display:none}
 <button data-mode="relation" data-value="⿱文丨">「不」から「立」へ</button>
 <button data-mode="relation" data-value="旉" data-type="変わった形">「敷」の二つの「旉」</button>
 <button data-mode="relation" data-value="网" data-type="変わった形">「网」が変わった三つの形</button>
+<button data-mode="relation" data-value="辵" data-type="変わった形">「辵」の元の形を比べる</button>
 <button data-mode="relation" data-value="㐬">「流」の二つの「㐬」</button>
 <button data-mode="related" data-value="兔">関連字「兔」</button>
 <button data-mode="comment" data-value="？">疑問符のある註</button>
@@ -380,7 +381,7 @@ function renderRelations(q,out){
         const note=sources[0].evidence.match(/［(紙面では[^］]+)］/);
         const shape=note && sources.every(s=>s.evidence.includes(note[0]))?"（"+note[1]+"）":"";
         title.append(first,alias+"は"+origin,second,shape+"が"+modifier+"変わった形");
-        detail="";
+        if(detail!=="勹（ホウ）とは別") detail="";
       }
     }else if(kind==="変形"){
       if(detail==="変形したものという"){

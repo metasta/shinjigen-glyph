@@ -135,6 +135,7 @@ QUALIFIERS = {
     "-": (), "もと": ("もと",), "本来": ("本来",), "のち": ("のち",),
     "誤り": ("誤り変わった形",), "さらに": ("さらに変わった形",), "＝刀": ("＝刀は変わった形",),
     "え木": ("え木（＝十。",),
+    "勹（ホウ）とは別": ("勹（シュン→クン）", "勹（ホウ）とは別"),
     **{phrase: (phrase,) for phrase in KAWARI_ALTERNATIVES},
     "古い形の誤写": ("の古い形を", "くずれた字形によって誤写"),
     "もとの字形": ("がもとの字形",), "熟語「騈鄰」": ("【騈鄰】",),
@@ -234,13 +235,18 @@ class Relation(NamedTuple):
 
 
 def supports_kawari(body, source, a, ga, gb, qualifier):
-    # 「兟」「轡」「虜」の別説と、「武」などの別説に先立つ説明を分ける。
-    main, _, alternative = body.partition("一説に、")
+    # 「武」などの別説に先立つ説明を分ける。「開」では「一説に」の直後に読点がない。
+    main, _, alternative = body.partition("一説に")
+    alternative = alternative.removeprefix("、")
     if qualifier == "一説に":
         return ((a == source and alternative.startswith(f"{gb}の変わった形という"))
                 or alternative.startswith(f"{gb}の変わった形の{ga}）")
-                or f"{gb}（{ga}は変わった形）" in alternative)
+                or f"{gb}（{ga}は変わった形）" in alternative
+                or f"{gb}（{ga}は変わった形。" in alternative)
     body = main
+    if qualifier == "勹（ホウ）とは別":
+        return (gb == "勹（シュン）"
+                and f"勹（シュン→クン）（勹（ホウ）とは別。{ga}は変わった形）" in body)
     if qualifier == "＝刀":
         return f"{gb}（{ga}＝刀は変わった形" in body
     # 「款」「畜」「矩」では、元の形が二通りあることを両方の行に残す。
@@ -252,6 +258,12 @@ def supports_kawari(body, source, a, ga, gb, qualifier):
         return ga in {"甲", "𠂇"} and f"え木（＝{gb}。甲・𠂇は変わった形）" in body
     if qualifier not in {"-", "誤り", "さらに"}:
         return False
+    # 「骨の誤り変わった形の車」など。直後の字だけを取り、「邢」の中黒は二字に分ける。
+    modifier = "" if qualifier == "-" else qualifier
+    prefix = re.escape(gb) + "の" + modifier + "変わった形の"
+    for names in re.findall(prefix + r"([^（）。、]+?)(?:とから成る|[。）])", body):
+        if ga in names.split("・"):
+            return True
     if qualifier == "誤り" and f"{ga}（{gb}の誤り変わった形" in body:
         return True
     if qualifier == "-":
@@ -260,12 +272,11 @@ def supports_kawari(body, source, a, ga, gb, qualifier):
             return True
         if (f"{ga}は{gb}の変わった形" in body or f"{ga}（{gb}の変わった形" in body
                 or f"{ga}はその［＝{gb}の］変わった形" in body
-                or f"{gb}の変わった形の{ga}とから成る" in body):
+                or f"（＝{gb}。{ga}はその変わった形）" in body):
             return True
 
     # B（Aはその変わった形）。途中の説明は同じ括弧内に限る。
     # 「孰」の二組を混同せず、「咅」では中間の形を次の変化の起点にする。
-    modifier = "" if qualifier == "-" else qualifier
     ending = "は、?(?:その)?" + modifier + "変わった形"
     # 「觱」「豋」では「その」が最初の「もと、…と書いた」を受ける。
     if a == source and body.startswith(f"もと、{gb}と書いた。"):
@@ -275,7 +286,7 @@ def supports_kawari(body, source, a, ga, gb, qualifier):
     if gb.startswith("［"):
         separator = "(?:" + separator + "|。)"
     # 「敷」の「旉」二形や「盍」の「太・去」は一つずつ照合する。
-    # 「肄」「肆」「袁」で元の字に添えた紙面との相違を読み飛ばす。
+    # 「肄」「肆」「袁」「轍」で元の字に添えた紙面との相違を読み飛ばす。
     pattern = re.escape(gb) + r"(?:［紙面では[^］]+］)?" + separator + r"([^（）。、]+?)" + ending
     return any(ga in names.split("・") for names in re.findall(pattern, body))
 
@@ -547,8 +558,9 @@ def supports_pair(part, source, kind, entries):
 def valid_unlisted(glyph, listed):
     if glyph in listed:
         return False
-    if glyph in {"▽", "［左右に向かい合う二つの形の下に廾を置いた字］",
-                 "［后の口を除いた部分］", "与［下の横画が右の縦画を突き抜けない形］",
+    if glyph in {"▽", "勹（シュン）", "［左右に向かい合う二つの形の下に廾を置いた字］",
+                 "开［左の縦画がまっすぐな形］", "［后の口を除いた部分］",
+                 "与［下の横画が右の縦画を突き抜けない形］",
                  "［家の古い字形の下部］", "［イ。上から横画、中央に縦画のある「口」、「冖」、「又」］"}:
         return True
     if re.fullmatch(r"※\([^)]+\)|［[^］]+形］", glyph):
@@ -595,8 +607,8 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
             if source not in index or section not in SECTIONS:
                 raise ValueError(f"{at}: 出典の検字番号または欄が不正")
             first_page = index[source].page
-            if section == "部首解説" and source in {"4717", "5196", "7954"}:
-                # 「爿」「白」「走」の部首解説は見出しの前のページから始まる。
+            if section == "部首解説" and source in {"4717", "5196", "7954", "9912"}:
+                # 「爿」「白」「走」「竜」の部首解説は見出しの前のページから始まる。
                 first_page -= 1
             if not page.isdecimal() or not first_page <= int(page) <= last_page[source]:
                 raise ValueError(f"{at}: 出典の本文ページが範囲外")
@@ -613,7 +625,9 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
                 if kind == "原形":
                     if not supports_genkei(part, source, a, ga, b, gb, qualifier):
                         continue
-                elif any(n == "-" and glyph not in part for n, glyph in endpoints):
+                elif any(n == "-" and glyph not in part
+                         and not (glyph == "勹（シュン）" and qualifier == "勹（ホウ）とは別")
+                         for n, glyph in endpoints):
                     continue
                 elif kind == "変わった形" and source == "7474":
                     # 「要」の新字の欄に記した変化後の形は、旧字のMJ文字図形名で照合する。

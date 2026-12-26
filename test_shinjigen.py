@@ -285,8 +285,8 @@ class DatabaseTest(unittest.TestCase):
     def test_relations(self):
         records = sj.read_relations(self.rows)
         self.assertEqual(len(records), len(set(records)))
-        self.assertEqual(len(records), 1084)
-        self.assertEqual(len({r[:6] for r in records}), 1004)
+        self.assertEqual(len(records), 1123)
+        self.assertEqual(len({r[:6] for r in records}), 1043)
         self.assertEqual({r.relation for r in records}, sj.RELATIONS)
         for r in records:
             self.assertIn(r.evidence, sj.split_note(self.index[r.source_number].note)[0])
@@ -391,7 +391,7 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual(Counter(r.relation for r in unlisted),
                          {"別字": 25, "通用": 3, "混用": 4, "俗字": 10, "原字": 27,
                           "別体": 3, "異体": 2, "異形": 1, "誤字": 3, "原形": 1, "変形": 5, "くずれ": 1,
-                          "変わった形": 105})
+                          "変わった形": 124})
         for r in unlisted:
             self.assertIn(r, sj.find_relations(self.rows, records, r.object_glyph))
         for key in ("陜", "u+965c", "MJ027593"):
@@ -513,7 +513,7 @@ class DatabaseTest(unittest.TestCase):
                           "4248", "4288", "4582", "4621", "4675", "5009", "5204", "5263", "5551",
                           "5688", "5913", "5986", "6009", "6239", "6240", "6391", "6434", "6637",
                           "6875", "6899", "6916", "7094", "7316", "7429", "7871", "7881", "7885",
-                          "7954", "7971"})
+                          "7954", "7971", "8113", "8182", "8255", "8296", "8801", "8871", "8984", "9912"})
 
     def test_ryakuji_coverage(self):
         sections = {(r.number, part) for r in self.rows
@@ -750,6 +750,21 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual(search("塵", "もとの字")[0].subject_glyph, "𪋻")
         self.assertEqual(search("鄰", "もとの字")[0].object, "8932")
 
+    def test_kawari_all_sources(self):
+        notes = {r.number: sj.split_note(r.note)[0] for r in self.rows}
+        counts = Counter({n: text.count("変わった形") for n, text in notes.items() if "変わった形" in text})
+        hits = sj.find_relations(self.rows, sj.read_relations(self.rows), relation="変わった形")
+        self.assertEqual((len(counts), sum(counts.values())), (231, 252))
+        self.assertEqual((len(hits), len({r[:6] for r in hits})), (261, 252))
+        actual = Counter(r.source_number for r in hits)
+        self.assertEqual(set(counts) - set(actual), {"5203", "5351", "6487", "6823"})
+        self.assertEqual(counts - actual, Counter(("5203", "5259", "5273", "5351", "5740",
+                                                   "6487", "6627", "6669", "6823", "7954")))
+        self.assertEqual({r.source_number for r in hits if r.qualifier == "誤り"},
+                         {n for n, text in notes.items() if "誤り変わった形" in text})
+        self.assertEqual({r.source_number for r in hits if r.qualifier == "一説に"},
+                         {"477", "6213", "7094", "8206", "8801"})
+
     def test_kawari_coverage(self):
         notes = {r.number: sj.split_note(r.note)[0] for r in self.rows
                  if int(r.number.rstrip("'")) <= 2000}
@@ -794,7 +809,7 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual([r.source_number for r in search("冎")], ["615", "2852"])
         self.assertEqual([r.source_number for r in search("𦎧")], ["1793", "3182"])
         self.assertEqual([r.source_number for r in search("▽")], ["3820", "4002"])
-        self.assertEqual([r.source_number for r in search("3263")], ["3267", "3354"])
+        self.assertEqual([r.source_number for r in search("3263")], ["3267", "3354", "9323"])
         self.assertEqual([r.source_number for r in search("3405")], ["3422"])
         self.assertEqual([r.source_number for r in search("851")], ["2848"])
         self.assertEqual([r.source_number for r in search("3423") if r.qualifier == "誤り"],
@@ -865,6 +880,45 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual([r.subject for r in search("要")], ["7475"])
         self.assertEqual(search("MJ024201"), [])
         self.assertEqual([r.subject_glyph for r in search("MJ031335")], ["𠜳"])
+
+    def test_kawari_8002_to_9920(self):
+        notes = {r.number: sj.split_note(r.note)[0] for r in self.rows
+                 if 8002 <= int(r.number.rstrip("'")) <= 9920}
+        occurrences = Counter({n: text.count("変わった形") for n, text in notes.items()
+                               if "変わった形" in text})
+        self.assertEqual((len(occurrences), sum(occurrences.values())), (34, 38))
+        occurrences.update(["8411"])  # 「邢」の音符は二つ。
+        hits = sj.find_relations(self.rows, sj.read_relations(self.rows), relation="変わった形")
+        hits = [r for r in hits if r.source_number in notes]
+        self.assertEqual(Counter(r.source_number for r in hits), occurrences)
+        self.assertEqual([r.source_number for r in hits if r.qualifier == "誤り"],
+                         ["8128", "8411", "8411", "8498", "9854", "9912"])
+        self.assertEqual([(r.object_glyph, r.page) for r in hits if r.source_number == "9912"],
+                         [("［龍の頭部をかたどった形］", 1173), ("乙", 1173)])
+
+    def test_kawari_final_search(self):
+        records = sj.read_relations(self.rows)
+
+        def search(key):
+            return sj.find_relations(self.rows, records, key, "変わった形")
+
+        self.assertEqual([r.source_number for r in search("勹")], ["6227", "8113"])
+        self.assertEqual([r.source_number for r in search("761")], ["6227"])
+        self.assertEqual([r.object for r in search("勹（シュン）")], ["-"])
+        self.assertEqual(search("辵"), search("MJ025752"))
+        self.assertEqual([r.object_glyph for r in search("辵")],
+                         ["彳", "［彳の右に下向きの足の形を置いた形］", "凵", "行"])
+        self.assertEqual([r.subject for r in search("MJ012946")], ["3152"])
+        self.assertEqual([r.subject for r in search("868")], ["8450"])
+        self.assertEqual(search("8449"), [])
+        self.assertEqual([r.object for r in search("43")], ["5008"])
+        self.assertEqual([r.subject for r in search("MJ037312")], ["8108"])
+        self.assertEqual([r.qualifier for r in search("MJ011123")], ["-", "誤り"])
+        self.assertEqual([r.qualifier for r in search("开")], ["-", "誤り", "一説に"])
+        self.assertEqual([r.source_number for r in search("MJ010947")], ["2308", "8411", "8801"])
+        self.assertEqual([r.source_number for r in search("开［左の縦画がまっすぐな形］")], ["8801"])
+        self.assertEqual(search("𰕎"), search("U+3054E"))
+        self.assertEqual([r.source_number for r in search("𰕎")], ["8182"])
 
     def test_kawari_same_character(self):
         records = sj.read_relations(self.rows)
@@ -966,6 +1020,19 @@ class DatabaseTest(unittest.TestCase):
                 line("7525 觱 変わった形 - 𢨋 誤り 7525 なりたち 919"),
                 line("7525 觱 変わった形 - 𧥑 - 7525 なりたち 919"),
                 line("- 龰 変わった形 - 止󠄂 - 7954 部首解説 964"),
+                line("- 冖 変わった形 761 勹 - 8113 なりたち 980"),
+                line("- 冖 変わった形 761 勹 勹（ホウ）とは別 8113 なりたち 980"),
+                line("8108 車 変わった形 9431 骨 - 8128 意味 984"),
+                line("9431 骨 変わった形 8108 車 誤り 8128 意味 984"),
+                line("- ［轍から車を除いた形］ 変わった形 3180 散 - 8182 なりたち 989"),
+                line("3409 曲 変わった形 - ［凵の中に囟を置き、左右を横画でつないだ形］ - 8206 なりたち 991"),
+                line("6669 艮 変わった形 - ［彳の右に下向きの足の形を置いた形］ - 8255 なりたち 997"),
+                line("- 开 変わった形 81 井 - 8411 意味 1017"),
+                line("8563 里 変わった形 3512 東 一説に 8569 なりたち 1033"),
+                line("- 开 変わった形 - 幵 一説に 8801 なりたち 1057"),
+                line("- 开［左の縦画がまっすぐな形］ 変わった形 - 幵 - 8801 なりたち 1057"),
+                line("- 𦚏 変わった形 56 乙 誤り 9912 部首解説 1173"),
+                line("- ［龍の右側の形］ 変わった形 56 乙 - 9912 部首解説 1172"),
                 line("- 乚 変形 - 䇂 - 61 なりたち 28"),
                 line("64 乾 変形 113 人 一説に 64 なりたち 28"),
                 line("112 亹 くずれ 8557 釁 - 112 なりたち 39"),
