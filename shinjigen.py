@@ -120,7 +120,8 @@ def split_note(note):
 
 
 VARIANT_TERMS = {"別体", "異体", "異形"}
-CHANGE_TERMS = {"変形", "くずれ", "もとの字", "変わった形", "変わる", "変える", "省略形", "省略", "加える", "改める"}
+CHANGE_TERMS = {"変形", "くずれ", "もとの字", "変わった形", "変わる", "変える", "省略形", "省略",
+                "加える", "改める", "代用", "取り替える"}
 DIRECTED_FORMS = ({"俗字", "本字", "原字", "略字", "古字", "正字", "誤字", "原形", "古い字形"}
                   | VARIANT_TERMS | CHANGE_TERMS)
 RELATIONS = {"別字", "通用", "混用"} | DIRECTED_FORMS
@@ -232,8 +233,24 @@ KAWARU_QUALIFIERS = {
 # 同じ関係を表す活用形や表記をまとめる。採否は各関係の照合関数で決める。
 CHANGE_MARKERS = {"変わる": ("変わ", "かわる", "かわった", "変じて"), "変える": ("変え",),
                   "省略形": ("省略形", "省略体"), "省略": ("省略", "省いた"),
-                  "加える": ("加え", "増した", "一線を引き"), "改める": ("改め",)}
+                  "加える": ("加え", "増した", "一線を引き"), "改める": ("改め",),
+                  "代用": ("かわり", "代わり", "かわって", "代用", "かえて", "代えて", "避けて", "用いず", "字にあてた"),
+                  "取り替える": ("かわりに", "かえて", "かえた")}
 CHANGE_QUALIFIERS = {
+    "代用": {
+        "金銭証書など", "中国の公文書・証書など", "公文書・金銭証書など", "金銭証書・公文書など",
+        "元の字がすたれた", "唐代・清代、玄を避けて", "金銭証書など、用いることがある",
+        "熟語「辦厳」、後漢の明帝の名を避けて", "証書・公文書など、多く", "証書・公文書など、用いることがある",
+        "証書類、用いることがある", "熟語「厳子」、後漢の明帝の名を避けて",
+        "熟語「厳粧」「厳妝」、後漢の明帝の名を避けて", "書類・文書など", "-", "証書類、文字の改変を防ぐため",
+        "清朝、用いたことがある", "のち、元の字がすたれた", "のち、たまもの・よろこぶ意", "のち、「かける」の意",
+        "たねまく意", "誤り", "のち、「うるし」の意", "公文書など", "秦の始皇帝が用いさせたという",
+        "熟語「老厳」、後漢の明帝の名を避けて", "熟語「茂才」、後漢の光武帝の名を避けて", "のち、部首として",
+        "のち、部首として多く用いる",
+    },
+    "取り替える": {
+        "常用漢字の音符", "さらに、音符を叟に", "音符を加える", "音符", "のち、音符", "俗字",
+    },
     "変わる": KAWARU_QUALIFIERS,
     "改める": {"のち", "のち、省略形", "旧字", "常用漢字", "楷書", "音符", "意符",
               "意符を舍に", "音符を束に", "鳳の"},
@@ -320,6 +337,77 @@ def supports_kawari(body, source, a, ga, gb, qualifier):
     # 「肄」「肆」「袁」「轍」で元の字に添えた紙面との相違を読み飛ばす。
     pattern = re.escape(gb) + r"(?:［紙面では[^］]+］)?" + separator + r"([^（）。、]+?)" + ending
     return any(ga in names.split("・") for names in re.findall(pattern, body))
+
+
+def supports_substitution(part, a, ga, gb, source, q):
+    body = re.sub(r"\(MJ[0-9]{6}\)", "", part)
+    # 証書の例では「十のかわりに、多く什・拾を用いる」のような列挙を分ける。
+    if "証書" in body or "公文書" in body or body.startswith("書類・文書"):
+        context, _, condition = q.partition("、")
+        if not re.match(re.escape(context.replace("中国の", "中国で")) + "(?:に|で)", body):
+            return False
+        if condition != next((term for term in ("用いることがある", "文字の改変を防ぐため", "多く")
+                              if term in body), ""):
+            return False
+        pattern = re.escape(gb) + r"の(?:かわり|代わり)に、?(?:多く)?([^、。]*?)(?:の字)?を用い"
+        match = re.search(pattern, body)
+        if match:
+            return ga in match[1].split("・")
+        return a == source and (f"{gb}にかえて用いる" in body or f"{gb}のかわりに用いる" in body)
+    if q.startswith("熟語「"):
+        label, _, reason = q.partition("、")
+        titles = label[2:].replace("「", "【").replace("」", "】").removesuffix("】")
+        if not body.startswith(titles):
+            return False
+        if reason == "後漢の光武帝の名を避けて":
+            return f"光武帝劉秀のいみ名の{gb}を避けて{ga}才と改めた" in body
+        if reason != "後漢の明帝の名を避けて" or "明帝" not in body:
+            return False
+        return any(s in body for s in (
+            f"{gb}の字を避けて{ga}といった", f"{gb}を避けて{ga}という",
+            f"{gb}、またはその同音の字を用いず、{ga}の字を用いた",
+            f"名が{gb}であるので、それを避けて{ga}の字を代用"))
+    if q == "のち、元の字がすたれた":
+        return re.search(re.escape(gb) + "[がは]すたれ、かわりに" + re.escape(ga), body) is not None
+    if q == "元の字がすたれた":
+        return f"{gb}はすたれ、{ga}が" in body and "にかわって用いられ" in body
+    if q == "誤り":
+        return f"{gb}のかわりに{ga}を用いるのは誤り" in body
+    if q == "唐代・清代、玄を避けて":
+        return f"唐代、清代には、{gb}をさけて{ga}をこれに代用" in body
+    if q == "秦の始皇帝が用いさせたという":
+        return "秦の始皇帝" in body and f"{gb}にかえて{ga}を用いさせた" in body
+    if q == "のち、部首として":
+        return f"のち{gb}にかえて、{ga}を部首にして" in body
+    if q == "のち、部首として多く用いる":
+        return f"{gb}が鳥に関する部首" in body and f"かわって{ga}が多く用いられる" in body
+    if a != source:
+        return False
+    if q == "のち、たまもの・よろこぶ意":
+        return body.startswith(f"もと、{gb}") and "のちこれに代えて、" in body and f"{ga}で、たまもの" in body
+    if q == "のち、「かける」の意":
+        return f"のち、{gb}が行政区域の意" in body and f"これにかえて{ga}を「かける」意" in body
+    patterns = {
+        "-": (f"{gb}にかえて、里を音符とし", f"{gb}の字にあてた"),
+        "清朝、用いたことがある": (f"清朝で同音の{gb}の代用字としたことがある",),
+        "たねまく意": (f"{gb}にかわって、たねまく意",),
+        "のち、「うるし」の意": (f"のち、{gb}に代えて、「うるし」の意",),
+    }.get(q, ())
+    return any(s in body for s in patterns)
+
+
+def supports_replacement(part, ga, gb, q):
+    body = re.sub(r"\(MJ[0-9]{6}\)", "", part)
+    if q == "のち、音符":
+        match = re.search(r"のち、" + re.escape(gb) + r"にかえて、?([^、。]+)を音符と", body)
+        return match is not None and ga in match[1].split("または")
+    return {
+        "常用漢字の音符": f"常用漢字は{gb}のかわりに{ga}を音符と",
+        "さらに、音符を叟に": f"さらに［本字{gb}の］音符を叟にかえて{ga}とした",
+        "音符を加える": f"{gb}にかえて音符{ga}を加えた",
+        "音符": f"{gb}にかえて{ga}を音符とし",
+        "俗字": f"俗字で、{gb}を{ga}にかえた",
+    }[q] in body
 
 
 def supports_addition(part, source, a, ga, b, gb, qualifier, index):
@@ -938,6 +1026,12 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
                 if kind == "原形":
                     if not supports_genkei(part, source, a, ga, b, gb, qualifier):
                         continue
+                elif kind == "代用":
+                    if not supports_substitution(part, a, ga, gb, source, qualifier):
+                        continue
+                elif kind == "取り替える":
+                    if not supports_replacement(part, ga, gb, qualifier):
+                        continue
                 elif kind == "加える":
                     if not supports_addition(part, source, a, ga, b, gb, qualifier, index):
                         continue
@@ -1006,7 +1100,8 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
                     raise ValueError(f"{at}: 通用の向きを確認してください")
             elif b != "-" and kind in {"別字", "通用", "混用"} and position[a] > position[b]:
                 raise ValueError(f"{at}: {kind}の二字は掲載順に指定してください")
-            key = (a, ga, kind, b, gb, source, section)
+            # 「厳子」と「厳粧」のように、同じ項目の別の熟語で同じ二字に言及する場合がある。
+            key = (a, ga, kind, b, gb, source, section, excerpts[0] if section == "熟語" else "")
             if key in seen:
                 raise ValueError(f"{at}: 同じ関係と出典が重複")
             seen.add(key)
@@ -1118,7 +1213,7 @@ def build(rows, directory, relations=None):
                 CREATE INDEX by_subject ON relations(subject);
                 CREATE UNIQUE INDEX by_relation ON relations(
                     coalesce(subject, subject_glyph), relation, coalesce(object, object_glyph),
-                    source_number, section
+                    source_number, section, CASE WHEN section = '熟語' THEN evidence ELSE '' END
                 );
                 CREATE INDEX by_object ON relations(object);
                 CREATE VIEW relation_lookup AS

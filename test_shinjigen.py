@@ -285,8 +285,8 @@ class DatabaseTest(unittest.TestCase):
     def test_relations(self):
         records = sj.read_relations(self.rows)
         self.assertEqual(len(records), len(set(records)))
-        self.assertEqual(len(records), 1616)
-        self.assertEqual(len({r[:6] for r in records}), 1513)
+        self.assertEqual(len(records), 1668)
+        self.assertEqual(len({r[:6] for r in records}), 1563)
         self.assertEqual({r.relation for r in records}, sj.RELATIONS)
         for r in records:
             self.assertIn(r.evidence, sj.split_note(self.index[r.source_number].note)[0])
@@ -390,9 +390,9 @@ class DatabaseTest(unittest.TestCase):
         records = sj.read_relations(self.rows)
         unlisted = [r for r in records if r.object == "-"]
         self.assertEqual(Counter(r.relation for r in unlisted),
-                         {"くずれ": 1, "俗字": 10, "別体": 3, "別字": 25, "加える": 53, "原字": 27, "原形": 1,
-                          "変わった形": 124, "変わる": 17, "変形": 5, "改める": 4, "混用": 4, "異体": 2, "異形": 1,
-                          "省略": 6, "省略形": 61, "誤字": 3, "通用": 3})
+                         {"くずれ": 1, "代用": 4, "俗字": 10, "別体": 3, "別字": 25, "加える": 53, "原字": 27, "原形": 1,
+                          "取り替える": 2, "変わった形": 124, "変わる": 17, "変形": 5, "改める": 4, "混用": 4, "異体": 2,
+                          "異形": 1, "省略": 6, "省略形": 61, "誤字": 3, "通用": 3})
         for r in unlisted:
             self.assertIn(r, sj.find_relations(self.rows, records, r.object_glyph))
         for key in ("陜", "u+965c", "MJ027593"):
@@ -1082,6 +1082,37 @@ class DatabaseTest(unittest.TestCase):
         self.assertIn("3416", search("+口") & search("+日"))
         self.assertEqual(search("+"), set())
 
+    def test_substitution_and_replacement(self):
+        records = sj.read_relations(self.rows)
+        subs = [r for r in records if r.relation == "代用"]
+        self.assertEqual((len(subs), len({r[:6] for r in subs})), (44, 42))
+        self.assertEqual({r.subject_glyph for r in sj.find_relations(self.rows, subs, "七")},
+                         {"漆", "柒"})
+        self.assertEqual([r.source_number for r in sj.find_relations(self.rows, subs, "伍")],
+                         ["79", "157"])
+        self.assertEqual([r.page for r in subs if r.source_number in {"3", "448", "6416"}],
+                         [5, 85, 815])
+        self.assertEqual({r.object for r in subs if r.subject_glyph == "捌"}, {"489"})
+        self.assertEqual({r.qualifier for r in subs if r.subject_glyph == "斗"}, {"誤り"})
+        self.assertEqual([r.evidence.split("】")[0] for r in subs if r.source_number == "1285"],
+                         ["【厳子", "【厳粧"])
+        self.assertFalse(any(r.source_number == "3374" for r in subs))
+        replacements = [r for r in records if r.relation == "取り替える"]
+        self.assertEqual(len(replacements), 8)
+        self.assertEqual([(r.subject, r.object) for r in replacements if r.source_number == "3443"],
+                         [("90", "6593")])
+        self.assertEqual([r.subject for r in replacements if r.source_number == "6009"], ["541"])
+        self.assertEqual({r.subject_glyph for r in replacements if r.object_glyph == "立"},
+                         {"位", "苙"})
+
+    def test_tsuji_context(self):
+        notes = {r.number for r in self.rows if "通じ" in sj.split_note(r.note)[0]}
+        self.assertEqual(len(notes), 127)
+        records = sj.read_relations(self.rows)
+        self.assertEqual([r.source_number for r in records if "通じ用いる" in r.evidence], ["83"])
+        self.assertFalse(any(r.source_number in {"313", "2419", "6179"} and r.relation in
+                             {"通用", "代用", "取り替える"} for r in records))
+
     def test_invalid_relations(self):
         header = "\t".join(sj.Relation._fields[:-1]) + "\n"
         def line(fields):
@@ -1094,6 +1125,10 @@ class DatabaseTest(unittest.TestCase):
                 valid + valid, valid.replace("137", "99999"), valid.replace("仙", "僊"),
                 valid.replace("俗字", "未定義"), valid.replace("もと", "不明"),
                 valid.replace("45", "79"), valid.replace("意味", "参考"),
+                line("1 一 代用 1528 壱 金銭証書など 1 参考 1"),
+                line("1528 壱 代用 1 一 公文書など 1 参考 1"),
+                line("3210 斗 代用 9497 闘 - 3210 参考 448"),
+                line("6593 臣 取り替える 90 亡 音符を加える 3443 なりたち 483"),
                 line("5729 立 加える 168 位 人 168 なりたち 52"),
                 line("168 位 加える 5729 立 刀 168 なりたち 52"),
                 line("168 位 加える 5729 立 - 168 なりたち 52"),

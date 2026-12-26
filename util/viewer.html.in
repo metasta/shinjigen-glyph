@@ -99,6 +99,7 @@ nav.single button{display:none}
 <button data-mode="relation" data-value="网" data-type="変わった形">「网」が変わった三つの形</button>
 <button data-mode="relation" data-value="辵" data-type="変わった形">「辵」の元の形を比べる</button>
 <button data-mode="relation" data-value="又" data-type="変わる">「又」から「寸」「丑」へ</button>
+<button data-mode="relation" data-value="七" data-type="代用">「七」の代わりに用いる字</button>
 <button data-mode="relation" data-value="+人" data-type="加える">「人」を加えてできた字</button>
 <button data-mode="relation" data-value="𠘨" data-type="省略形">「凧」「凰」の外側は何の省略形か</button>
 <button data-mode="relation" data-value="㐬">「流」の二つの「㐬」</button>
@@ -395,6 +396,21 @@ function renderRelations(q,out){
         title.append(first,alias+"は"+origin,second,shape+"が"+modifier+"変わった形");
         if(detail!=="勹（ホウ）とは別") detail="";
       }
+    }else if(kind==="代用"){
+      if(prefix) title.append(prefix+"、");
+      title.append(second,"の代わりに",first);
+      if(detail==="誤り"){
+        title.append("を用いるのは誤り");
+        detail="";
+      }else if(detail.endsWith("用いることがある")){
+        title.append("を用いることがある");
+        detail=detail.replace(/、用いることがある$/,"");
+      }else{
+        title.append("を用いる");
+      }
+    }else if(kind==="取り替える"){
+      if(prefix) title.append(prefix+"、");
+      title.append(second,"を",first,"に替えた");
     }else if(kind==="加える"){
       const [where,component]=detail.includes("、")?detail.split("、"):["",detail];
       const location=["上部に","上方に","足に"].includes(where);
