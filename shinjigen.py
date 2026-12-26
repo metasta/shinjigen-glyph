@@ -1166,10 +1166,19 @@ def find_relations(rows, relations, key=None, relation=None):
         return [r for r in relations if relation in (None, "加える") and r.relation == "加える"
                 and key[1:] in added_components(r.qualifier)]
     numbers = {r.number for r in rows if matches(r, key, "key", ())}
+    # 見出しが基底文字だけでも、出典で同じMJ文字図形に付したIVSから引ける。
+    variants = {}
+    if re.fullmatch(r".[\U000E0100-\U000E01EF]", key):
+        variants = {r.number: f"{key}({r.mj})" for r in rows if r.glyph == key[0]}
+
+    def endpoint(number, glyph, evidence):
+        if number == "-":
+            return matches_unlisted(glyph, evidence, key)
+        return number in numbers or (number in variants and variants[number] in evidence)
+
     return [r for r in relations if (relation is None or r.relation == relation)
-            and (r.subject in numbers or r.object in numbers
-                 or (r.subject == "-" and matches_unlisted(r.subject_glyph, r.evidence, key))
-                 or (r.object == "-" and matches_unlisted(r.object_glyph, r.evidence, key)))]
+            and (endpoint(r.subject, r.subject_glyph, r.evidence)
+                 or endpoint(r.object, r.object_glyph, r.evidence))]
 
 
 def write_tsv(rows, stream, columns=Entry._fields):

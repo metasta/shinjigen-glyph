@@ -279,7 +279,12 @@ function unlistedMJ(glyph,evidence){
   return evidence.split(glyph+"(")[1]?.match(/^MJ[0-9]{6}(?=[ )])/)?.[0];
 }
 function matchesEndpoint(n,glyph,sources,q){
-  if(n!=="-") return matches(references.get(n),q,"key","",[]);
+  if(n!=="-"){
+    const row=references.get(n);
+    return matches(row,q,"key","",[]) ||
+      (/^.[\u{E0100}-\u{E01EF}]$/u.test(q) && glyph===[...q][0] &&
+       sources.some(s=>s.evidence.includes(q+"("+row[1]+")")));
+  }
   if(!q || q===glyph) return true;
   if(isDescription(glyph)) return glyph==="※("+q+")";
   if(q===[...glyph][0]) return true;
