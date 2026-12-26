@@ -398,6 +398,15 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual([(r.relation, r.subject, r.object) for r in records if r.source_number == "4477"],
                          [("原字", "-", "3450"), ("改める", "3449", "-")])
 
+    def test_unlisted_variant_of_cheng(self):
+        records = sj.read_relations(self.rows)
+        for key in ("牚", "牚󠄁", "MJ016805", "U+725A"):
+            hits = sj.find_relations(self.rows, records, key, "加える")
+            self.assertEqual([(r.subject, r.object, r.object_glyph) for r in hits],
+                             [("3084", "-", "牚󠄁")])
+        for key in ("4731", "MJ016804"):
+            self.assertEqual(sj.find_relations(self.rows, records, key, "加える"), [])
+
     def test_unlisted_variant(self):
         records = sj.read_relations(self.rows)
         for key in ("止󠄂", "MJ014824", "mj014823", "U+6B62", "止"):
@@ -409,7 +418,7 @@ class DatabaseTest(unittest.TestCase):
         records = sj.read_relations(self.rows)
         unlisted = [r for r in records if r.object == "-"]
         self.assertEqual(Counter(r.relation for r in unlisted),
-                         {"くずれ": 1, "代用": 4, "俗字": 10, "別体": 3, "別字": 25, "加える": 52, "原字": 27, "原形": 1,
+                         {"くずれ": 1, "代用": 4, "俗字": 10, "別体": 3, "別字": 25, "加える": 53, "原字": 27, "原形": 1,
                           "取り替える": 2, "変わった形": 124, "変わる": 17, "変形": 5, "改める": 4, "混用": 4, "異体": 2,
                           "異形": 1, "省略": 6, "省略形": 61, "誤字": 3, "通用": 3})
         for r in unlisted:
