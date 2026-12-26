@@ -684,6 +684,8 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual(search("流"), [])
         self.assertEqual(search("育")[0].object, "6431")
         self.assertEqual(search("㐬"), search("MJ057397"))
+        self.assertEqual(search("㐬󠄂"), search("MJ057397"))
+        self.assertEqual(search("㐬󠄁"), [])
         self.assertEqual(search("MJ000025"), [])
         self.assertEqual([(r.relation, r.subject_glyph) for r in search("磬", None)],
                          [("原字", "殸"), ("原形", "声")])

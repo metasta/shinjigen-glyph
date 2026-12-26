@@ -685,7 +685,7 @@ def matches_unlisted(glyph, evidence, key):
         return key == glyph or glyph == f"※({key})"
     code = key.upper()
     if re.fullmatch("MJ[0-9]{6}", code):
-        # HTMLと同じく、先に示した字形を使う。「流」の二つ目の㐬は変化後の形。
+        # 「流」の二つの㐬など、異体字セレクタも含めて直後のMJ文字図形名を照合する。
         match = re.search(re.escape(glyph) + r"\((MJ[0-9]{6})[ )]", evidence)
         return match is not None and match[1] == code
     return key in (glyph, glyph[0]) or code == f"U+{ord(glyph[0]):04X}"
