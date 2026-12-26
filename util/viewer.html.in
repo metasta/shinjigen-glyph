@@ -114,6 +114,7 @@ nav.single button{display:none}
 "use strict";
 const data = /*ENTRIES*/[];
 const relations = /*RELATIONS*/[];
+const components = /*COMPONENTS*/{};
 const $ = id => document.getElementById(id);
 const fields = {
   key:["漢字、検字番号、MJ文字図形名、UCS","完全一致で検索します。見出しにない字は「関連字」や「備考全体」でも探せます。"],
@@ -288,13 +289,9 @@ function matchesEndpoint(n,glyph,sources,q){
 }
 function relationHits(q,type){
   if(q.startsWith("+")){
-    const aliases={"手（扌）":["手","扌"],"子と止":["子","止"],"皿と竹":["皿","竹"],
-                   "口または日":["口","日"],"止󠄂":["止"],"「今」の省略形":["今"]};
-    return [...facts.values()].filter(f=>{
-      if(f.kind!=="加える" || (type && type!==f.kind)) return false;
-      const part=f.qualifier.split("、").pop();
-      return part===q.slice(1) || aliases[part]?.includes(q.slice(1));
-    });
+    if(type && type!=="加える") return [];
+    const key=q.slice(1);
+    return [...facts.values()].filter(f=>f.kind==="加える" && components[f.qualifier].includes(key));
   }
   return [...facts.values()].filter(f=>
     (!type || f.kind===type) && (matchesEndpoint(f.a,f.ga,f.sources,q) ||

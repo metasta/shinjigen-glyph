@@ -290,6 +290,17 @@ WHERE relation = '原字' AND glyph = '膱';
 
 `relation_lookup` には一つの出典行が二字の側から1回ずつ現れます。出典数の集計には `relations` を使ってください。
 
+加えた部品から調べるには、`component_lookup` ビューの `component` を指定します。次の例はHTMLで `+人` を検索したときと同じ26件を返します。元の字を左、結果を右に並べます。
+
+```sql
+SELECT object_glyph, subject_glyph, qualifier, source_number, page, evidence
+FROM component_lookup
+WHERE component = '人'
+ORDER BY page, source_number;
+```
+
+「手（扌）」を「手」と「扌」のどちらでも引けるように、一つの出典に複数の検索語が付くことがあります。部品を加えた説明の総数を数えるときは、`relations` で `relation = '加える'` に絞ります。
+
 「原形」がどの字の説明に出てくるかを調べるには、出典の検字番号で見出しを引きます。たとえば「𢓊」は「㢟」の原形です。どちらにも独立した見出しはありません。次のSQLで出典を調べると、334ページの2237「延」のなりたちに、意符「㢟」についての説明が見つかります。
 
 ```sql

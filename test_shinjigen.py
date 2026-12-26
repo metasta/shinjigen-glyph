@@ -1318,6 +1318,10 @@ class DatabaseTest(unittest.TestCase):
                 self.assertEqual(next(reader), list(sj.Entry._fields))
                 self.assertEqual(list(reader), [list(map(str, r)) for r in self.rows])
             records = sj.read_relations(self.rows)
+            components = json.loads(html.split("const components = ", 1)[1].split(";\n", 1)[0])
+            expected_keys = {r.qualifier: list(sj.added_components(r.qualifier))
+                             for r in records if r.relation == "加える"}
+            self.assertEqual(components, expected_keys)
             linked = html.split("const relations = ", 1)[1].split(";\n", 1)[0]
             self.assertEqual(json.loads(linked), [list(r) for r in records])
             with (directory / "shinjigen.relations.tsv").open(encoding="utf-8", newline="") as f:
@@ -1337,6 +1341,12 @@ class DatabaseTest(unittest.TestCase):
                 stored = [r._replace(subject=None if r.subject == "-" else r.subject,
                                      object=None if r.object == "-" else r.object) for r in records]
                 self.assertEqual(db.execute("SELECT * FROM relations ORDER BY rowid").fetchall(), stored)
+                lookup = db.execute("SELECT component, source_number, subject_glyph, object_glyph "
+                                    "FROM component_lookup")
+                self.assertCountEqual(lookup, [
+                    (key, r.source_number, r.subject_glyph, r.object_glyph)
+                    for r in records if r.relation == "加える" for key in components[r.qualifier]
+                ])
                 both = db.execute("SELECT number, other_number, subject, object FROM relation_lookup")
                 self.assertCountEqual(both, [(a, b, r.subject, r.object) for r in stored
                                              for a, b in [(r.subject, r.object), (r.object, r.subject)]])

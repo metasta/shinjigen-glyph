@@ -1181,6 +1181,8 @@ def write_tsv(rows, stream, columns=Entry._fields):
 def build(rows, directory, relations=None):
     if relations is None:
         relations = read_relations(rows)
+    components = {r.qualifier: added_components(r.qualifier)
+                  for r in relations if r.relation == "加える"}
     directory.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=directory) as temp:
         tsv = Path(temp) / "shinjigen.tsv"
@@ -1222,6 +1224,13 @@ def build(rows, directory, relations=None):
                     UNION ALL
                     SELECT object AS number, subject AS other_number, relations.*,
                            object_glyph AS glyph, subject_glyph AS other_glyph FROM relations;
+                CREATE TABLE component_keys (
+                    component TEXT NOT NULL, qualifier TEXT NOT NULL,
+                    PRIMARY KEY (component, qualifier)
+                );
+                CREATE VIEW component_lookup AS
+                    SELECT k.component, r.* FROM component_keys AS k
+                    JOIN relations AS r ON r.qualifier = k.qualifier AND r.relation = '加える';
                 CREATE INDEX by_parent ON entries(parent);
                 CREATE INDEX by_ucs ON entries(ucs);
                 CREATE INDEX by_glyph ON entries(glyph);
@@ -1251,9 +1260,13 @@ def build(rows, directory, relations=None):
                     r._replace(subject=None if r.subject == "-" else r.subject,
                                object=None if r.object == "-" else r.object) for r in relations
                 ))
+                con.executemany("INSERT INTO component_keys VALUES (?,?)", (
+                    (key, qualifier) for qualifier, keys in components.items() for key in keys
+                ))
         html = Path(temp) / "shinjigen.html"
         template = (ROOT / "util" / "viewer.html.in").read_text(encoding="utf-8")
-        for marker, records in (("/*ENTRIES*/[]", rows), ("/*RELATIONS*/[]", relations)):
+        for marker, records in (("/*ENTRIES*/[]", rows), ("/*RELATIONS*/[]", relations),
+                                ("/*COMPONENTS*/{}", components)):
             data = json.dumps(records, ensure_ascii=False).replace("<", r"\u003c")
             template = template.replace(marker, data)
         html.write_text(template, encoding="utf-8")
