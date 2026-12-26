@@ -285,7 +285,7 @@ class DatabaseTest(unittest.TestCase):
     def test_relations(self):
         records = sj.read_relations(self.rows)
         self.assertEqual(len(records), len(set(records)))
-        self.assertEqual(len([r for r in records if r.relation != "別字"]), 15)
+        self.assertEqual(sum(r.relation in {"俗字", "本字"} for r in records), 9)
         self.assertEqual({r.relation for r in records}, sj.RELATIONS)
         for r in records:
             self.assertIn(r.evidence, sj.split_note(self.index[r.source_number].note)[0])
@@ -341,10 +341,50 @@ class DatabaseTest(unittest.TestCase):
             self.assertEqual(len(matches), 1)
             self.assertIn(number, (matches[0].subject, matches[0].object))
 
+    def test_usage_coverage(self):
+        records = sj.read_relations(self.rows)
+        for kind, excluded, total, facts in [("通用", "8280", 39, 39), ("混用", "8201", 18, 16)]:
+            # 「鼓」の部首解説と参考欄は別々に数える。
+            sections = {(r.number, part) for r in self.rows
+                        for part in sj.split_note(r.note)[0].split(";")
+                        if kind in part or (kind == "通用" and "に通じ用いる" in part)}
+            self.assertEqual(len(sections), 29 if kind == "通用" else 19)
+            selected = [r for r in records if r.relation == kind]
+            self.assertEqual({(r.source_number, sj.SECTIONS[r.section] + r.evidence) for r in selected},
+                             {(n, part) for n, part in sections if n != excluded})
+            self.assertEqual(len(selected), total)
+            self.assertEqual(len({r[:6] for r in selected}), facts)
+
+    def test_usage_pairs(self):
+        records = sj.read_relations(self.rows)
+
+        def pairs(key, kind="通用"):
+            return [(r.subject, r.object, r.source_number, r.qualifier)
+                    for r in sj.find_relations(self.rows, records, key, kind)]
+
+        self.assertEqual(pairs("235"), [])
+        self.assertEqual(pairs("倂"), [("236", "2156", "235", "-")])
+        self.assertEqual(pairs("外", "混用"), [])
+        self.assertEqual(pairs("夕", "混用"), [("1544", "3423", "836", "「外」の音符")])
+        self.assertEqual(pairs("九"), [("4878", "57", "4878", "「玖」の語義②")])
+        self.assertEqual(pairs("九"), pairs("玖"))
+        self.assertEqual(pairs("否"), [("18", "1004", "1004", "熟語「否徳」")])
+        self.assertEqual({r[1] for r in pairs("款")}, {"2628", "3938", "1854"})
+        for source, n in [("638", "626"), ("3182", "2562"), ("6779", "4332")]:
+            self.assertIn((n, source, source, "-"), pairs(source))
+        self.assertEqual(Counter(r[3] for r in pairs("鼓", "混用")), {"六朝ごろ以後": 1, "現在": 2})
+
+    def test_unlisted_variant(self):
+        records = sj.read_relations(self.rows)
+        for key in ("止󠄂", "MJ014824", "mj014823", "U+6B62", "止"):
+            found = sj.find_relations(self.rows, records, key, "混用")
+            self.assertEqual([r[:5] for r in found], [("3947", "止", "混用", "-", "止󠄂")])
+        self.assertEqual(sj.find_relations(self.rows, records, "止\U000E0101", "混用"), [])
+
     def test_unlisted_characters(self):
         records = sj.read_relations(self.rows)
         unlisted = [r for r in records if r.object == "-"]
-        self.assertEqual(len(unlisted), 25)
+        self.assertEqual(Counter(r.relation for r in unlisted), {"別字": 25, "通用": 3, "混用": 4})
         for r in unlisted:
             self.assertIn(r, sj.find_relations(self.rows, records, r.object_glyph))
         for key in ("陜", "u+965c", "MJ027593"):
