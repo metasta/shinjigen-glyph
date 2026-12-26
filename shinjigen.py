@@ -118,6 +118,74 @@ def split_note(note):
     return source.removesuffix(";"), comment
 
 
+# 別字・通用・混用は、二字を対等に扱う記述だけを試験採録する。
+SYMMETRIC = {"別字", "通用", "混用"}
+RELATIONS = SYMMETRIC | {"俗字", "本字"}
+SECTIONS = {"なりたち": "なりたち：", "意味": "意味：", "参考": "（参考）"}
+
+
+class Relation(NamedTuple):
+    subject: str
+    subject_glyph: str
+    relation: str
+    object: str
+    object_glyph: str
+    qualifier: str
+    source_number: str
+    section: str
+    page: int
+    evidence: str
+
+
+def read_relations(rows, path=ROOT / "relations.tsv"):
+    index = {r.number: r for r in rows}
+    position = {r.number: i for i, r in enumerate(rows)}
+    # 本文が次のページに続く場合は、次の親字が始まるページまでを許す。
+    last_page = {}
+    end = 1176
+    for r in reversed(rows):
+        last_page[r.number] = end
+        if r.number == r.parent:
+            end = r.page
+
+    result = []
+    seen = set()
+    with path.open(encoding="utf-8") as f:
+        if f.readline().rstrip("\n").split("\t") != list(Relation._fields[:-1]):
+            raise ValueError(f"{path.name}: 見出しが不正")
+        for line, text in enumerate(f, 2):
+            fields = text.rstrip("\n").split("\t")
+            at = f"{path.name}:{line}"
+            if len(fields) != len(Relation._fields) - 1:
+                raise ValueError(f"{at}: タブ区切りの9列が必要")
+            a, ga, kind, b, gb, qualifier, source, section, page = fields
+            for number, glyph in ((a, ga), (b, gb)):
+                if number not in index or index[number].glyph != glyph or glyph == "-":
+                    raise ValueError(f"{at}: 検字番号と漢字を確認してください {number} {glyph}")
+            if a == b or kind not in RELATIONS or qualifier not in ("-", "もと"):
+                raise ValueError(f"{at}: 二字の関係または限定が不正")
+            if kind in SYMMETRIC and position[a] > position[b]:
+                raise ValueError(f"{at}: {kind}の二字は掲載順に指定してください")
+            if source not in (a, b) or section not in SECTIONS:
+                raise ValueError(f"{at}: 出典の検字番号または欄が不正")
+            if not page.isdecimal() or not index[source].page <= int(page) <= last_page[source]:
+                raise ValueError(f"{at}: 出典の本文ページが範囲外")
+            body, _ = split_note(index[source].note)
+            prefix = SECTIONS[section]
+            other = gb if source == a else ga
+            excerpts = [part[len(prefix):] for part in body.split(";")
+                        if part.startswith(prefix) and kind in part and other in part
+                        and (qualifier == "-" or qualifier in part)]
+            if len(excerpts) != 1:
+                raise ValueError(f"{at}: 底本の記述から根拠を一つに特定できません")
+            key = (a, kind, b, source, section)
+            if key in seen:
+                raise ValueError(f"{at}: 同じ関係と出典が重複")
+            seen.add(key)
+            result.append(Relation(*fields[:-1], int(page), excerpts[0]))
+    return result
+
+
 def matches(row, key, mode, terms):
     if mode == "key":
         return (key == row.number or key.upper() in (row.mj, row.ucs)
@@ -234,10 +302,12 @@ def main():
             hits = find(rows, args.key or "", mode=args.mode, kind=args.kind, group=args.group)
             write_tsv(hits, sys.stdout)
             return 0 if hits else 1
+        relations = read_relations(rows)
         if args.command == "build":
             build(rows, ROOT / "build")
             print("build/ に閲覧用HTML、TSV、SQLiteを生成しました")
         print(f"{len(rows):,}件、親字・新字 {sum(r.kind in HEADS for r in rows):,}件")
+        print(f"字形間の関係（試験） 出典別に{len(relations)}件")
     except (ValueError, OSError, sqlite3.Error) as e:
         parser.error(str(e))
     return 0

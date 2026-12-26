@@ -282,6 +282,46 @@ class DatabaseTest(unittest.TestCase):
                                  mode="comment", kind="俗字", group=True),
                          sj.find(self.rows, "4385"))
 
+    def test_relations(self):
+        records = sj.read_relations(self.rows)
+        self.assertEqual(len(records), 22)
+        self.assertEqual(len({r[:6] for r in records}), 17)
+        self.assertEqual({r.relation for r in records}, sj.RELATIONS)
+        for r in records:
+            self.assertIn(r.evidence, sj.split_note(self.index[r.source_number].note)[0])
+        # 「僊」の旧註の解釈を逆向きの本字関係として数えない。
+        self.assertEqual([(r.subject, r.relation, r.object, r.qualifier) for r in records
+                          if "380" in (r.subject, r.object)], [("137", "俗字", "380", "もと")])
+        # 「辧」の親字は「弁」だが、「辨」の本字。
+        self.assertEqual(self.index["2248"].parent, "2244")
+        self.assertEqual([(r.object, r.source_number, r.page) for r in records
+                          if r.subject == "2248"], [("2245", "2245", 335)])
+        self.assertEqual({(r.relation, r.qualifier, r.page) for r in records
+                          if r.subject == "4072"},
+                         {(kind, q, p) for kind, q in [("別字", "もと"), ("混用", "-")]
+                          for p in [559, 563]})
+
+    def test_invalid_relations(self):
+        header = "\t".join(sj.Relation._fields[:-1]) + "\n"
+        def line(fields):
+            return "\t".join(fields.split()) + "\n"
+
+        valid = line("137 仙 俗字 380 僊 もと 137 意味 45")
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "relations.tsv"
+            for invalid in [
+                valid + valid, valid.replace("137", "99999"), valid.replace("仙", "僊"),
+                valid.replace("俗字", "別体"), valid.replace("もと", "不明"),
+                valid.replace("45", "79"), valid.replace("意味", "参考"),
+                line("137 仙 俗字 137 仙 もと 137 意味 45"),
+                line("649 剌 別字 629 刺 - 649 参考 118"),
+                line("380 僊 本字 137 仙 もと 380 なりたち 79"),
+                line("2248 辧 本字 2244 弁 - 2245 なりたち 335"),
+            ]:
+                path.write_text(header + invalid, encoding="utf-8")
+                with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "relations.tsv:"):
+                    sj.read_relations(self.rows, path)
+
     def test_invalid_lines(self):
         for before, after in [("一", "二"), ("親字", "親字 "), ("MJ006294", "MJ1"),
                               ("親字", "別体"), ("一", "一二"), ("親字\t", "親字")]:
