@@ -131,7 +131,13 @@ QUALIFIERS = {
     "もと、「荷」の「になう」の意": ("もと、荷（になう）",),
     "「強」の「つよい」の意": ("強（つよい）",),
     "一説に": ("一説に",), "一説に、「もつれる」の意": ("一説に、もつれる意",),
-    "とされている": ("本字とされている",), "とすべきもの": ("本字とすべきもの",),
+    "とされている": ("とされている",), "とすべきもの": ("本字とすべきもの",),
+    "熟語「俗字」の用例": ("【俗字】",), "「厘」のなりたち「二」": ("二、廛の俗字",),
+    "省略形": ("省略形の俗字",), "もと、省略形": ("もと、", "省略形の俗字"),
+    "古くは": ("古くは",), "古くから": ("古くから",), "楷書では": ("楷書では",),
+    "教育漢字は「窻」の省略形の俗字による": ("教育漢字は窻の省略形の俗字による",),
+    "俗字として用いられていた": ("俗字として用いられていた",),
+    "俗字として用いられたことがある": ("俗字として用いられたことがある",),
     "「亘」の意味「二」": ("二、桓に通じ用いる",),
     "「佔」の「しめる」の意で、俗に": ("しめる。俗に",),
     "「外」の音符": ("音符夕（月が夕と混用",), "熟語「否徳」": ("【否徳】",),
@@ -187,6 +193,40 @@ def supports_honji(part, source, a, ga, b, gb, qualifier, index):
             and (gb in body or "旧字" in body or "省略形" in body))
 
 
+def supports_zokuji(part, source, a, ga, b, gb, index):
+    # 「教育漢字は俗字による」だけでは、旧字との関係を推定しない。
+    if "俗字による" in part:
+        return a == source and gb + "の省略形の俗字による" in part
+    if "の省略形による" in part and "の俗字" not in part:
+        return False
+    if part.startswith("【俗字】"):
+        # 「冰・怪・鄰を氷・恠・隣と書く」では、列挙順を対応させる。
+        example = re.search(r"([^。］]+)を([^。]+)と書く", part)
+        if not example:
+            return False
+        originals, variants = (group.split("・") for group in example.groups())
+        return len(originals) == len(variants) and (gb, ga) in zip(originals, variants)
+    if part.startswith("旧字は") and index[source].kind == "新字":
+        if a == "-" or index[a].parent != source or index[a].kind != "旧字":
+            return False
+        source = a
+    if source not in (a, b) and gb + "の俗字" not in part:
+        return False
+    # 「俗字の囯に点を加えた」などの説明は、国を囯の俗字とはしていない。
+    if a == source and "俗字の" + gb in part:
+        return False
+    if b == source and re.search(re.escape(ga) + r"(?:\(MJ[0-9]{6}\))?の俗字", part):
+        return False
+    if a != source and ga not in part:
+        return False
+    if b != source and gb not in part:
+        return False
+    if ga == gb:
+        # 「呈」「舌」は同じ文字の別の字形。俗字の直前のMJ番号で区別する。
+        return b != "-" and f"({index[b].mj})の俗字" in part
+    return True
+
+
 def supports_pair(part, source, kind, entries):
     numbers = {entry.number for entry in entries}
     if kind == "通用" and part.startswith("旧字は"):
@@ -206,7 +246,7 @@ def supports_pair(part, source, kind, entries):
 def valid_unlisted(glyph, listed):
     if glyph in listed:
         return False
-    if re.fullmatch(r"※\([^)]+\)", glyph):
+    if re.fullmatch(r"※\([^)]+\)|［[^］]+形］", glyph):
         return True
     return bool(re.fullmatch(r".[\U000E0100-\U000E01EF]?", glyph)
                 and unicodedata.name(glyph[0], "").startswith(
@@ -264,6 +304,9 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
                     continue
                 if kind == "本字":
                     if not supports_honji(part, source, a, ga, b, gb, qualifier, index):
+                        continue
+                elif kind == "俗字":
+                    if not supports_zokuji(part, source, a, ga, b, gb, index):
                         continue
                 elif not supports_pair(part, source, kind, entries):
                     continue
@@ -324,11 +367,11 @@ def matches_unlisted(record, key):
         glyph = record.object_glyph
     else:
         return False
-    if glyph.startswith("※("):
+    if glyph.startswith(("※(", "［")):
         return key == glyph
     code = key.upper()
     if re.fullmatch("MJ[0-9]{6}", code):
-        return f"{glyph}({code})" in record.evidence
+        return any(f"{glyph}({code}{end}" in record.evidence for end in (")", " "))
     return key in (glyph, glyph[0]) or code == f"U+{ord(glyph[0]):04X}"
 
 

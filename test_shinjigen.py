@@ -285,7 +285,8 @@ class DatabaseTest(unittest.TestCase):
     def test_relations(self):
         records = sj.read_relations(self.rows)
         self.assertEqual(len(records), len(set(records)))
-        self.assertEqual(sum(r.relation == "俗字" for r in records), 5)
+        self.assertEqual(len(records), 420)
+        self.assertEqual(len({r[:6] for r in records}), 352)
         self.assertEqual({r.relation for r in records}, sj.RELATIONS)
         for r in records:
             self.assertIn(r.evidence, sj.split_note(self.index[r.source_number].note)[0])
@@ -384,11 +385,12 @@ class DatabaseTest(unittest.TestCase):
     def test_unlisted_characters(self):
         records = sj.read_relations(self.rows)
         unlisted = [r for r in records if r.object == "-"]
-        self.assertEqual(Counter(r.relation for r in unlisted), {"別字": 25, "通用": 3, "混用": 4})
+        self.assertEqual(Counter(r.relation for r in unlisted), {"別字": 25, "通用": 3, "混用": 4, "俗字": 10})
         for r in unlisted:
             self.assertIn(r, sj.find_relations(self.rows, records, r.object_glyph))
         for key in ("陜", "u+965c", "MJ027593"):
-            self.assertEqual([r.subject for r in sj.find_relations(self.rows, records, key)], ["8882"])
+            self.assertEqual([r.subject for r in sj.find_relations(self.rows, records, key)],
+                             ["4778", "8882"])
         self.assertEqual(sj.find(self.rows, "陜"), [])
         self.assertEqual([r.object_glyph for r in sj.find_relations(self.rows, records, "柿")], ["杮"])
         self.assertEqual([r.page for r in unlisted if r.object_glyph == "𣎳"], [486])
@@ -424,6 +426,38 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual(claims("嚴"), claims("吅"))
         self.assertEqual(claims("厳"), set())
 
+    def test_zokuji_coverage(self):
+        notes = {r.number: sj.split_note(r.note)[0] for r in self.rows if "俗字" in sj.split_note(r.note)[0]}
+        self.assertEqual(len(notes), 211)
+        # 「窓」の同じ一文は5697だけを出典にする。
+        adoption = {n for n, text in notes.items() if "俗字による" in text} - {"5697", "5701"}
+        self.assertEqual(len(adoption), 136)
+        excluded = adoption | {"1318", "1871", "2939", "3948", "4000", "5421", "5701", "6171", "8121"}
+        records = [r for r in sj.read_relations(self.rows) if r.relation == "俗字"]
+        self.assertEqual({r.source_number for r in records}, set(notes) - excluded)
+        self.assertEqual(len(records), 69)
+        self.assertEqual(len({r[:6] for r in records}), 67)
+
+    def test_zokuji_pairs(self):
+        records = sj.read_relations(self.rows)
+
+        def pairs(key):
+            return {(r.subject, r.object, r.qualifier) for r in
+                    sj.find_relations(self.rows, records, key, "俗字")}
+
+        self.assertEqual(pairs("乗"), set())
+        self.assertEqual(pairs("狭"), set())
+        self.assertEqual(pairs("狹"), {("4778", "-", "-")})
+        self.assertEqual(pairs("廻"), pairs("MJ060224"))
+        self.assertEqual(pairs("舌"), {("6628", "6629", "楷書では")})
+        self.assertEqual(pairs("胆"), {("6461", "6573", "一説に"), ("6461", "6462", "古くから")})
+        self.assertEqual(pairs("秤"), {("5612", "5610", "もと"), ("5612", "5609", "もと")})
+        self.assertEqual({(r.subject, r.object) for r in records if r.source_number == "266"},
+                         {("4051", "4052"), ("2427", "2426"), ("8932", "8934")})
+        self.assertEqual(pairs("屏"), {("1939", "1938", "-")})
+        self.assertEqual(pairs("碍"), {("5443", "5444", "-")})
+        self.assertEqual(pairs("舡"), {("6643", "6651", "俗字として用いられたことがある")})
+
     def test_unlisted_subject(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "relations.tsv"
@@ -446,6 +480,13 @@ class DatabaseTest(unittest.TestCase):
                 valid.replace("俗字", "別体"), valid.replace("もと", "不明"),
                 valid.replace("45", "79"), valid.replace("意味", "参考"),
                 line("137 仙 俗字 137 仙 もと 137 意味 45"),
+                line("54 乗 俗字 55 乘 - 54 なりたち 25"),
+                line("1318 国 俗字 1321 囯 - 1318 なりたち 205"),
+                line("1871 写 俗字 1873 𭂁 - 1871 なりたち 284"),
+                line("380 僊 俗字 137 仙 もと 137 意味 45"),
+                line("4051 氷 俗字 2426 怪 - 266 熟語 65"),
+                line("4777 狭 俗字 - 陜 - 4777 なりたち 642"),
+                line("6629 舌 俗字 6628 舌 楷書では 6628 部首解説 836"),
                 line("629 刺 別字 - 剌 - 629 参考 116"),
                 line("8882 陝 別字 - 陜 - - 参考 1068"),
                 line("8882 陝 別字 - 陜 もと 8882 参考 1068"),
@@ -513,9 +554,9 @@ class DatabaseTest(unittest.TestCase):
                 both = db.execute("SELECT number, other_number, subject, object FROM relation_lookup")
                 self.assertCountEqual(both, [(a, b, r.subject, r.object) for r in stored
                                              for a, b in [(r.subject, r.object), (r.object, r.subject)]])
-                self.assertEqual(db.execute("""
+                self.assertCountEqual(db.execute("""
                     SELECT number, other_number, other_glyph FROM relation_lookup WHERE glyph = '陜'
-                """).fetchall(), [(None, "8882", "陝")])
+                """).fetchall(), [(None, "4778", "狹"), (None, "8882", "陝")])
                 parts = db.execute("SELECT number, source, comment FROM notes ORDER BY position")
                 self.assertEqual(parts.fetchall(), [(r.number, *sj.split_note(r.note))
                                                     for r in self.rows if r.note])

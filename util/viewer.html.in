@@ -82,10 +82,11 @@ nav.single button{display:none}
 <p id="hint"></p>
 <div class="examples"><small>検索例</small>
 <button>弁</button><button>2692'</button><button>MJ023112</button><button>U+8AAA</button>
+<button data-mode="source" data-value="俗字による">底本で「俗字による」</button>
 <button data-mode="source" data-value="陜 別字">底本で「陜」「別字」</button>
 <button data-mode="comment" data-value="酉 はね">註で「酉」「はね」</button>
 <button data-mode="relation" data-value="">字形間の関係</button>
-<button data-mode="relation" data-value="陜">「陜」の別字</button>
+<button data-mode="relation" data-value="陜">「陜」の別字と俗字</button>
 <button data-mode="related" data-value="兔">関連字「兔」</button>
 <button data-mode="comment" data-value="？">疑問符のある註</button>
 <button data-mode="key" data-value="--------">MJ未記載</button>
@@ -104,7 +105,7 @@ const fields = {
   source:["例　陜 別字","底本の抜粋・要約を検索します。空白で区切ると、すべての語を含む行に絞れます。"],
   comment:["例　酉 はね","入力者の観察や提案を検索します。空白で区切ると、すべての語を含む行に絞れます。"],
   related:["例　兔、叱","入力者註に「関連字」として明記した字で引きます。空欄で一覧を表示します。"],
-  relation:["漢字・番号で絞り込み（例　汩）","二字のどちらからも引けます。備考の「別字」「通用」「混用」「本字」を調査しました。「俗字」は試験採録です。"],
+  relation:["漢字・番号で絞り込み（例　汩）","二字のどちらからも引けます。備考の「別字」「通用」「混用」「本字」「俗字」を調査しました。相手を特定できない説明は「底本の記述」で探せます。"],
   page:["本文ページ（例 643）","本文のページ番号を半角数字で入力してください。"]
 };
 const byParent = new Map(), notes = new Map(), references = new Map();
@@ -235,9 +236,12 @@ function alternatives(out,q,mode){
     out.append(b);
   }
 }
+function isDescription(glyph){
+  return glyph.startsWith("※(") || glyph.startsWith("［");
+}
 function unlistedGlyph(glyph){
   const span=document.createElement("span");
-  if(!glyph.startsWith("※(")) span.className="glyph";
+  if(!isDescription(glyph)) span.className="glyph";
   span.textContent=unlistedLabel(glyph);
   return span;
 }
@@ -252,16 +256,19 @@ function entryLink(n){
   return link;
 }
 function unlistedLabel(glyph){
-  return glyph.startsWith("※(")?glyph:"「"+glyph+"」";
+  return isDescription(glyph)?glyph:"「"+glyph+"」";
+}
+function unlistedMJ(glyph,evidence){
+  return evidence.split(glyph+"(")[1]?.match(/^MJ[0-9]{6}(?=[ )])/)?.[0];
 }
 function matchesEndpoint(n,glyph,sources,q){
   if(n!=="-") return matches(references.get(n),q,"key","",[]);
   if(q===glyph) return true;
-  if(glyph.startsWith("※(")) return false;
+  if(isDescription(glyph)) return false;
   if(q===[...glyph][0]) return true;
   const code=q.toUpperCase();
   if(code==="U+"+glyph.codePointAt(0).toString(16).toUpperCase()) return true;
-  return /^MJ[0-9]{6}$/.test(code) && sources.some(s=>s.evidence.includes(glyph+"("+code+")"));
+  return /^MJ[0-9]{6}$/.test(code) && sources.some(s=>unlistedMJ(glyph,s.evidence)===code);
 }
 function relationHits(q,type){
   return [...facts.values()].filter(f=>
@@ -291,13 +298,18 @@ function renderRelations(q,out){
       title.append("一説に、");
       detail=detail.replace(/^一説に、?/,"");
     }
-    const prefix=detail.match(/^(もと|本来|のち)(?:、|$)/)?.[1] || "";
+    const prefix=detail.match(/^(もと|本来|のち|古くは|古くから)(?:、|$)/)?.[1] || "";
     if(prefix) detail=detail.slice(prefix.length).replace(/^、/,"");
     const suffix=["とされている","とすべきもの"].includes(detail)?detail:"";
     const first=a==="-"?unlistedGlyph(ga):entryLink(a);
     const second=b==="-"?unlistedGlyph(gb):entryLink(b);
     if(kind==="俗字" || kind==="本字"){
-      title.append(first,"は"+prefix,second,"の"+kind+suffix);
+      if(kind==="俗字" && detail.startsWith("俗字として")){
+        title.append(first,"は",second,"の"+detail);
+        detail="";
+      }else{
+        title.append(first,"は"+prefix,second,"の"+kind+suffix);
+      }
     }else if(directed){
       title.append(first,"は"+prefix,second,"に通用する");
     }else{
@@ -311,9 +323,9 @@ function renderRelations(q,out){
     }
     if(a==="-" || b==="-"){
       const glyph=a==="-"?ga:gb;
-      const mj=sources[0].evidence.split(glyph+"(")[1]?.match(/^MJ[0-9]{6}(?=\))/)?.[0];
+      const mj=unlistedMJ(glyph,sources[0].evidence);
       const label=unlistedLabel(glyph)+(mj?"（"+mj+"）":"");
-      part(card,"detail",glyph.startsWith("※(")?
+      part(card,"detail",isDescription(glyph)?
         "相手字は備考の字形説明で示しています。":label+"には独立した検字番号がありません。");
     }
     for(const {source,section,page,evidence} of sources){
