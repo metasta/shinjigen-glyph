@@ -93,6 +93,7 @@ nav.single button{display:none}
 <button data-mode="relation" data-value="賢">「賢」の原字と古字</button>
 <button data-mode="relation" data-value="𠤕">「𠤕」と「疑」「矣」</button>
 <button data-mode="relation" data-value="磬">「磬」の原字と原形</button>
+<button data-mode="relation" data-value="与［下の横画が右の縦画を突き抜けない形］">「与」の略字と変形</button>
 <button data-mode="related" data-value="兔">関連字「兔」</button>
 <button data-mode="comment" data-value="？">疑問符のある註</button>
 <button data-mode="key" data-value="--------">MJ未記載</button>
@@ -351,6 +352,26 @@ function renderRelations(q,out){
         detail="";
       }
       title.append(first,"は"+prefix,second,"の原字"+(meaning?.[2]?"とされている":""));
+    }else if(kind==="変形"){
+      if(detail==="変形したものという"){
+        title.append(first,"は",second,"の字形が変形したものという");
+      }else if(detail==="教育漢字" || detail==="常用漢字"){
+        title.append(detail+"の",first,"は",second,"の変形による");
+      }else{
+        if(detail) title.append(detail+"の");
+        title.append(first,"は",second,"の変形");
+      }
+      detail="";
+    }else if(kind==="くずれ"){
+      if(detail==="古い形の誤写"){
+        title.append(second,"の古い形を、くずれた字形によって誤写したのが",first);
+      }else{
+        title.append(second,"がくずれて",first,"になった");
+      }
+      detail="";
+    }else if(kind==="もとの字"){
+      title.append(first,"は",second,"の"+(detail==="もとの字形"?detail:kind));
+      if(detail==="もとの字形") detail="";
     }else if(kind==="古い字形"){
       if(detail.startsWith("古い字形")){
         title.append(first,"は"+prefix,second,"の"+detail);

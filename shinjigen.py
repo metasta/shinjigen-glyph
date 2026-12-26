@@ -120,7 +120,9 @@ def split_note(note):
 
 
 VARIANT_TERMS = {"別体", "異体", "異形"}
-DIRECTED_FORMS = {"俗字", "本字", "原字", "略字", "古字", "正字", "誤字", "原形", "古い字形"} | VARIANT_TERMS
+CHANGE_TERMS = {"変形", "くずれ", "もとの字"}
+DIRECTED_FORMS = ({"俗字", "本字", "原字", "略字", "古字", "正字", "誤字", "原形", "古い字形"}
+                  | VARIANT_TERMS | CHANGE_TERMS)
 RELATIONS = {"別字", "通用", "混用"} | DIRECTED_FORMS
 SECTIONS = {
     "なりたち": "なりたち：", "意味": "意味：", "参考": "（参考）",
@@ -129,6 +131,11 @@ SECTIONS = {
 # 限定は原則として備考の語句を使う。離れた箇所をまとめた場合は両方を照合する。
 QUALIFIERS = {
     "-": (), "もと": ("もと",), "本来": ("本来",), "のち": ("のち",),
+    "古い形の誤写": ("の古い形を", "くずれた字形によって誤写"),
+    "もとの字形": ("がもとの字形",), "熟語「騈鄰」": ("【騈鄰】",),
+    "変形したものという": ("の変形したものという",), "にくづき": ("（にくづき）",),
+    "巢の上部": ("巢の上部",), "巣の上部": ("巣の上部",),
+    "教育漢字": ("教育漢字は",), "常用漢字": ("常用漢字は",),
     "くずれて卞の字形となった": ("がくずれて卞の字形となった",),
     "もと、古い字形の一つ": ("もと、", "古い字形の一つ"),
     "もと、古い字形と同じだった": ("もと、", "古い字形と同じだった"),
@@ -219,6 +226,37 @@ class Relation(NamedTuple):
     section: str
     page: int
     evidence: str
+
+
+def supports_change(part, source, a, ga, kind, b, gb, qualifier):
+    body = re.sub(r"\(MJ[0-9]{6}\)", "", part)
+    if kind == "もとの字":
+        if qualifier == "もとの字形":
+            return b == source and ga + "がもとの字形" in body
+        return qualifier == "熟語「騈鄰」" and f"{ga}は、{gb}のもとの字。" in body
+    if kind == "くずれ":
+        if qualifier == "古い形の誤写":
+            return a == source and f"{gb}の古い形を、くずれた字形によって誤写" in body
+        return qualifier == "-" and f"{gb}がくずれて{ga}の字形となった" in body
+
+    # 「亂」の右側に関する二説。「乾」の別説にある「人の変形」は相手が明記されない。
+    if qualifier == "一説に":
+        return (f"右側の「{ga}」は" in body
+                and (f"一説に、{gb}の変形" in body or f"一説に、{gb}（つみ）の変形" in body))
+    if qualifier in {"巢の上部", "巣の上部"}:
+        return f"{ga}は{qualifier}" in body and f"甾・畄は{gb}の変形" in body
+    if qualifier == "にくづき":
+        return a == source and f"{gb}の変形{ga}（にくづき）" in body
+    if qualifier == "変形したものという":
+        return a == source and f"{gb}（国訓、さて）の字形の変形したものという" in body
+    if qualifier in {"教育漢字", "常用漢字"}:
+        return a == source and body.startswith(qualifier + "は") and gb + "の変形による" in body
+    if qualifier != "-":
+        return False
+    return ((a == source and f"象形{gb}の変形。" in body)
+            or f"{gb}（{ga}はその変形" in body
+            or f"{gb}（＝矩。さしがね）の変形{ga}" in body
+            or f"{gb}の変形は{ga}と書いて" in body)
 
 
 def supports_genkei(part, source, a, ga, b, gb, qualifier):
@@ -497,7 +535,7 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
                         raise ValueError(f"{at}: 見出しのない字が不正 {glyph}")
                 elif number not in index or index[number].glyph != glyph or glyph == "-":
                     raise ValueError(f"{at}: 検字番号と漢字を確認してください {number} {glyph}")
-            both_unlisted = a == b == "-" and kind in {"原字", "原形"} and ga != gb
+            both_unlisted = a == b == "-" and kind in {"原字", "原形", "変形"} and ga != gb
             if (a == b and not both_unlisted) or kind not in RELATIONS or qualifier not in QUALIFIERS:
                 raise ValueError(f"{at}: 二字の関係または限定が不正")
             if source not in index or section not in SECTIONS:
@@ -523,6 +561,9 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
                         continue
                 elif any(n == "-" and glyph not in part for n, glyph in endpoints):
                     continue
+                elif kind in CHANGE_TERMS:
+                    if not supports_change(part, source, a, ga, kind, b, gb, qualifier):
+                        continue
                 elif kind == "古い字形":
                     if not supports_old_form(part, source, a, ga, gb, qualifier):
                         continue
@@ -658,7 +699,7 @@ def build(rows, directory, relations=None):
                     source_number TEXT NOT NULL REFERENCES entries(number),
                     section TEXT NOT NULL, page INTEGER NOT NULL, evidence TEXT NOT NULL,
                     CHECK (subject IS NOT NULL OR object IS NOT NULL
-                           OR (relation IN ('原字', '原形') AND subject_glyph <> object_glyph))
+                           OR (relation IN ('原字', '原形', '変形') AND subject_glyph <> object_glyph))
                 );
                 CREATE INDEX by_subject ON relations(subject);
                 CREATE UNIQUE INDEX by_relation ON relations(

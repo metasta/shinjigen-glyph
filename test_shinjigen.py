@@ -285,8 +285,8 @@ class DatabaseTest(unittest.TestCase):
     def test_relations(self):
         records = sj.read_relations(self.rows)
         self.assertEqual(len(records), len(set(records)))
-        self.assertEqual(len(records), 845)
-        self.assertEqual(len({r[:6] for r in records}), 774)
+        self.assertEqual(len(records), 862)
+        self.assertEqual(len({r[:6] for r in records}), 791)
         self.assertEqual({r.relation for r in records}, sj.RELATIONS)
         for r in records:
             self.assertIn(r.evidence, sj.split_note(self.index[r.source_number].note)[0])
@@ -390,7 +390,7 @@ class DatabaseTest(unittest.TestCase):
         unlisted = [r for r in records if r.object == "-"]
         self.assertEqual(Counter(r.relation for r in unlisted),
                          {"別字": 25, "通用": 3, "混用": 4, "俗字": 10, "原字": 27,
-                          "別体": 3, "異体": 2, "異形": 1, "誤字": 3, "原形": 1})
+                          "別体": 3, "異体": 2, "異形": 1, "誤字": 3, "原形": 1, "変形": 5, "くずれ": 1})
         for r in unlisted:
             self.assertIn(r, sj.find_relations(self.rows, records, r.object_glyph))
         for key in ("陜", "u+965c", "MJ027593"):
@@ -506,7 +506,7 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual(search("麠"), search("［慶から心を除いた形］"))
         self.assertEqual([r.object_glyph for r in search("MJ047381")], ["盧", "籚"])
         self.assertEqual({r.source_number for r in records if r.subject == r.object == "-"},
-                         {"2237", "2645", "3820", "5263"})
+                         {"61", "2237", "2645", "3643", "3820", "5263"})
 
     def test_ryakuji_coverage(self):
         sections = {(r.number, part) for r in self.rows
@@ -692,6 +692,55 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual(search("卞", "古い字形"), [])
         self.assertEqual(search("草", "古い字形")[0].qualifier, "もと、古い字形と同じだった")
 
+    def test_change_coverage(self):
+        notes = {r.number: sj.split_note(r.note)[0] for r in self.rows}
+        records = sj.read_relations(self.rows)
+        sources = set()
+        for kind, total, count, excluded in [
+            ("変形", 10, 13, set()),
+            ("もとの字", 3, 2, {"5264"}),
+            ("くずれ", 10, 2, {"1356", "1437", "1502", "3182", "8502", "8874", "8908", "9171"}),
+        ]:
+            found = {n for n, note in notes.items() if kind in note}
+            sources.update(found)
+            hits = sj.find_relations(self.rows, records, relation=kind)
+            self.assertEqual(len(found), total)
+            self.assertEqual(len(hits), count)
+            self.assertEqual({r.source_number for r in hits}, found - excluded)
+        old = {n for n, note in notes.items() if "古い形" in note}
+        self.assertEqual(len(old), 7)
+        self.assertEqual(old & sources, {"112"})
+        self.assertEqual(len(old | sources), 29)
+
+    def test_change_search(self):
+        records = sj.read_relations(self.rows)
+
+        def search(key, kind="変形"):
+            return sj.find_relations(self.rows, records, key, kind)
+
+        self.assertEqual([(r.object_glyph, r.page, r.qualifier) for r in search("乚")],
+                         [("司", 27, "一説に"), ("䇂", 28, "一説に")])
+        self.assertEqual(search("MJ003241"), search("U+41C2"))
+        self.assertEqual(search("䇂")[0].source_number, "61")
+        self.assertEqual(search("亂"), [])
+        self.assertEqual(search("也")[0].object_glyph, "它")
+        self.assertEqual(search("父")[0].subject_glyph, "寸")
+        self.assertEqual(search("巨")[0].subject_glyph, "匚")
+        self.assertEqual(search("肉")[0].qualifier, "にくづき")
+        self.assertEqual(search("3424"), [])
+        self.assertEqual(search("舟")[0].subject_glyph, "［月の内側を二点にした形］")
+        self.assertEqual([(r.subject_glyph, r.qualifier) for r in search("［鳥のすをかたどった形］")],
+                         [("甾", "巢の上部"), ("畄", "巣の上部")])
+        self.assertEqual(search("礼")[0].object, "5507")
+        intermediate = "与［下の横画が右の縦画を突き抜けない形］"
+        self.assertEqual(search("6625")[0].object_glyph, intermediate)
+        self.assertEqual(search(intermediate, "略字")[0].object, "6626")
+        self.assertEqual(search("亹", "くずれ")[0].qualifier, "古い形の誤写")
+        self.assertEqual(search("卞", "くずれ")[0].object_glyph,
+                         search("弁", "古い字形")[0].subject_glyph)
+        self.assertEqual(search("塵", "もとの字")[0].subject_glyph, "𪋻")
+        self.assertEqual(search("鄰", "もとの字")[0].object, "8932")
+
     def test_invalid_relations(self):
         header = "\t".join(sj.Relation._fields[:-1]) + "\n"
         def line(fields):
@@ -704,6 +753,17 @@ class DatabaseTest(unittest.TestCase):
                 valid + valid, valid.replace("137", "99999"), valid.replace("仙", "僊"),
                 valid.replace("俗字", "未定義"), valid.replace("もと", "不明"),
                 valid.replace("45", "79"), valid.replace("意味", "参考"),
+                line("- 乚 変形 - 䇂 - 61 なりたち 28"),
+                line("64 乾 変形 113 人 一説に 64 なりたち 28"),
+                line("112 亹 くずれ 8557 釁 - 112 なりたち 39"),
+                line("139 他 変形 1803 它 - 139 なりたち 46"),
+                line("835 卞 くずれ 2244 弁 - 835 なりたち 142"),
+                line("3424 月 変形 6420 肉 にくづき 3423 部首解説 479"),
+                line("3423 月 変形 6641 舟 - 3423 部首解説 479"),
+                line("- 甾 変形 - ［鳥のすをかたどった形］ 巣の上部 3643 なりたち 508"),
+                line("5505 礼 変形 5506 禮 教育漢字 5505 なりたち 717"),
+                line("6625 与 変形 6626 與 常用漢字 6625 なりたち 835"),
+                line("8932 隣 もとの字 8934 鄰 熟語「騈鄰」 9386 熟語 1128"),
                 line("113 人 原形 783 匕 一説に 783 部首解説 132"),
                 line("827 桌 原形 826 卓 - 827 参考 139"),
                 line("835 卞 古い字形 2244 弁 くずれて卞の字形となった 835 なりたち 142"),
