@@ -284,8 +284,8 @@ class DatabaseTest(unittest.TestCase):
 
     def test_relations(self):
         records = sj.read_relations(self.rows)
-        self.assertEqual(len(records), 22)
-        self.assertEqual(len({r[:6] for r in records}), 17)
+        self.assertEqual(len(records), len(set(records)))
+        self.assertEqual(len([r for r in records if r.relation != "別字"]), 15)
         self.assertEqual({r.relation for r in records}, sj.RELATIONS)
         for r in records:
             self.assertIn(r.evidence, sj.split_note(self.index[r.source_number].note)[0])
@@ -317,6 +317,15 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual(search("芸"), search("u+82b8"))
         self.assertEqual([r.source_number for r in search("芸")], ["6697", "6707"])
         self.assertEqual(search("99999"), [])
+
+    def test_distinct_characters(self):
+        records = sj.read_relations(self.rows)
+        # 「戉」との比較から、列挙された戊・戍・戌相互の関係を作らない。
+        pairs = {(r.subject_glyph, r.object_glyph) for r in records if r.source_number == "2756"}
+        self.assertEqual(pairs, {("戉", g) for g in "戊戍戌"})
+        for n, page in [("3274", 461), ("3493", 493), ("4875", 655), ("5146", 681)]:
+            self.assertEqual([r.page for r in records if r.source_number == n], [page])
+            self.assertEqual(self.index[n].page + 1, page)
 
     def test_invalid_relations(self):
         header = "\t".join(sj.Relation._fields[:-1]) + "\n"
