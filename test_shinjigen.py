@@ -285,8 +285,8 @@ class DatabaseTest(unittest.TestCase):
     def test_relations(self):
         records = sj.read_relations(self.rows)
         self.assertEqual(len(records), len(set(records)))
-        self.assertEqual(len(records), 1123)
-        self.assertEqual(len({r[:6] for r in records}), 1043)
+        self.assertEqual(len(records), 1161)
+        self.assertEqual(len({r[:6] for r in records}), 1081)
         self.assertEqual({r.relation for r in records}, sj.RELATIONS)
         for r in records:
             self.assertIn(r.evidence, sj.split_note(self.index[r.source_number].note)[0])
@@ -391,7 +391,7 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual(Counter(r.relation for r in unlisted),
                          {"別字": 25, "通用": 3, "混用": 4, "俗字": 10, "原字": 27,
                           "別体": 3, "異体": 2, "異形": 1, "誤字": 3, "原形": 1, "変形": 5, "くずれ": 1,
-                          "変わった形": 124})
+                          "変わった形": 124, "変わる": 16})
         for r in unlisted:
             self.assertIn(r, sj.find_relations(self.rows, records, r.object_glyph))
         for key in ("陜", "u+965c", "MJ027593"):
@@ -508,10 +508,10 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual(search("麠"), search("［慶から心を除いた形］"))
         self.assertEqual([r.object_glyph for r in search("MJ047381")], ["盧", "籚"])
         self.assertEqual({r.source_number for r in records if r.subject == r.object == "-"},
-                         {"61", "631", "644", "1031", "2237", "2363", "2373", "2645", "2773",
+                         {"61", "631", "644", "1031", "2235", "2237", "2363", "2373", "2645", "2773",
                           "2983", "3193", "3439", "3643", "3708", "3820", "4004", "4057", "4106",
-                          "4248", "4288", "4582", "4621", "4675", "5009", "5204", "5263", "5551",
-                          "5688", "5913", "5986", "6009", "6239", "6240", "6391", "6434", "6637",
+                          "4248", "4288", "4582", "4621", "4675", "5009", "5204", "5257", "5263", "5551",
+                          "5688", "5727", "5913", "5986", "6009", "6239", "6240", "6391", "6434", "6637",
                           "6875", "6899", "6916", "7094", "7316", "7429", "7871", "7881", "7885",
                           "7954", "7971", "8113", "8182", "8255", "8296", "8801", "8871", "8984", "9912"})
 
@@ -970,6 +970,47 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual(search("𦎧")[0].subject_glyph, "享")
         self.assertEqual(search("毌")[0].object_glyph, "［田の四つの区画にそれぞれ点を置いた形］")
 
+    def test_kawaru_coverage(self):
+        counts = {r.number: len(re.findall("変わ(?!った形)", sj.split_note(r.note)[0])) for r in self.rows}
+        candidates = {n for n, count in counts.items() if count}
+        self.assertEqual((len(candidates), sum(counts.values())), (43, 44))
+        excluded = {"519", "904", "2305", "2331", "2482", "2794", "3227", "3237", "5102", "8278", "9882"}
+        records = sj.find_relations(self.rows, sj.read_relations(self.rows), relation="変わる")
+        self.assertEqual(len(records), 38)
+        self.assertEqual({r.source_number for r in records}, candidates - excluded)
+        self.assertEqual(Counter(r.section for r in records), {"なりたち": 35, "部首解説": 2, "熟語": 1})
+        self.assertEqual({r.qualifier for r in records}, sj.KAWARU_QUALIFIERS)
+        pairs = defaultdict(list)
+        for r in records:
+            pairs[r.source_number].append((r.object_glyph, r.subject_glyph))
+        self.assertEqual(pairs["1092"], [("爿", "戸"), ("爿", "戶")])
+        self.assertEqual(pairs["1888"], [("又", "寸"), ("弓", "身")])
+        self.assertEqual(pairs["2235"], [("［階段を表す形］", "廴"), ("人", "𡈼")])
+        self.assertEqual(pairs["8936"], [("土", "𠇍")])
+
+    def test_kawaru_search(self):
+        records = sj.read_relations(self.rows)
+
+        def search(key):
+            return sj.find_relations(self.rows, records, key, "変わる")
+
+        self.assertEqual([(r.object, r.subject, r.source_number) for r in search("又")],
+                         [("897", "1878", "1878"), ("897", "1878", "1888"), ("898", "16", "6276")])
+        self.assertEqual(search("MJ007986"), search("丑"))
+        self.assertEqual([r.object for r in search("鼻")], ["9875"])
+        self.assertEqual([r.subject for r in search("奔")], ["1573"])
+        self.assertEqual([r.subject for r in search("羽")], ["6295"])
+        self.assertEqual(search("MJ000944"), search("㠯󠄂"))
+        self.assertEqual([r.subject for r in search("MJ000944")], ["2068"])
+        self.assertEqual(search("129"), [])
+        self.assertEqual([r.source_number for r in search("MJ002258")], ["5257"])
+        self.assertEqual(search("4685"), [])
+        self.assertEqual(search("MJ025752"), search("彳"))
+        self.assertEqual([r.source_number for r in search("辵")], ["8280"])
+        self.assertEqual([(r.page, r.qualifier) for r in search("緐")], [(789, "のち、誤って")])
+        self.assertEqual([(r.object, r.qualifier) for r in search("市")], [("2081", "教育漢字")])
+        self.assertEqual([r.qualifier for r in search("开")], ["のち、誤って"])
+
     def test_invalid_relations(self):
         header = "\t".join(sj.Relation._fields[:-1]) + "\n"
         def line(fields):
@@ -982,6 +1023,14 @@ class DatabaseTest(unittest.TestCase):
                 valid + valid, valid.replace("137", "99999"), valid.replace("仙", "僊"),
                 valid.replace("俗字", "未定義"), valid.replace("もと", "不明"),
                 valid.replace("45", "79"), valid.replace("意味", "参考"),
+                line("897 又 変わる 1878 寸 のち 1888 なりたち 287"),
+                line("1878 寸 変わる 2263 弓 のち 1888 なりたち 287"),
+                line("1878 寸 変わる 897 のち 1878 部首解説 285"),
+                line("1338 𡈼 変わる - ［階段を表す形］ のち 2235 なりたち 334"),
+                line("6294 羽 変わる - ［縦長の囲いを縦横に仕切った形］ のち 6306 なりたち 802"),
+                line("3991 殳 変わる 3152 支 のち 6645 なりたち 838"),
+                line("- 开 変わる - 幵 一説に 8801 なりたち 1057"),
+                line("9892 齣 変わる - 𪗪 一説に 9892 なりたち 1173"),
                 line("477 兟 変わった形 467 兓 - 477 なりたち 90"),
                 line("588 刀 変わった形 767 勿 - 617 なりたち 114"),
                 line("643 前 変わった形 - 歬 - 644 なりたち 117"),

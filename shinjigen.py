@@ -120,7 +120,7 @@ def split_note(note):
 
 
 VARIANT_TERMS = {"別体", "異体", "異形"}
-CHANGE_TERMS = {"変形", "くずれ", "もとの字", "変わった形"}
+CHANGE_TERMS = {"変形", "くずれ", "もとの字", "変わった形", "変わる"}
 DIRECTED_FORMS = ({"俗字", "本字", "原字", "略字", "古字", "正字", "誤字", "原形", "古い字形"}
                   | VARIANT_TERMS | CHANGE_TERMS)
 RELATIONS = {"別字", "通用", "混用"} | DIRECTED_FORMS
@@ -221,6 +221,14 @@ QUALIFIERS = {
 }
 
 
+# 「変わる」の限定は、変化前後の字と一緒に supports_kawaru で照合する。
+KAWARU_QUALIFIERS = {
+    "-", "のち", "さらに", "誤り", "一説に", "一説に、誤り", "のち、誤って",
+    "熟語「匹雛」での説", "楷書での例", "多くの字で", "「あさ」の意に借りたのち",
+    "のち、［竈の穴を除いた形］の省略形", "教育漢字", "墮の土",
+}
+
+
 class Relation(NamedTuple):
     subject: str
     subject_glyph: str
@@ -291,8 +299,72 @@ def supports_kawari(body, source, a, ga, gb, qualifier):
     return any(ga in names.split("・") for names in re.findall(pattern, body))
 
 
+def supports_kawaru(body, source, a, ga, gb, qualifier):
+    # 変化後がA、変化前がB。「変わった形」は supports_kawari で別に扱う。
+    if qualifier == "-":
+        return f"{gb}が、ものみ、諸侯の意を表わした。この字形が変わって{ga}となり" in body
+    if qualifier == "一説に":
+        return a == source and f"一説に{gb}の字形の変わったものという" in body
+    if qualifier == "一説に、誤り":
+        return a == source and f"一説に、{gb}（はき出してまたかむ）の誤り変わった字という" in body
+    if qualifier == "誤り":
+        return f"{gb}の字形が誤り変わった{ga}（" in body
+    if qualifier == "さらに":
+        return (f"音符{gb}を加え、さらにそれが一線{ga}に変わって" in body
+                or f"{gb}に変わり、さらに{ga}の字形となった" in body
+                or f"さらに音符{gb}が{ga}に変わった" in body)
+    if qualifier == "熟語「匹雛」での説":
+        return body.startswith("【匹雛】") and f"{gb}に誤られ、また{ga}に変わったものという" in body
+    if qualifier == "楷書での例":
+        return f"楷書には、{gb}が{ga}の字形に変わったものが少なくない" in body
+    if qualifier == "多くの字で":
+        return f"{gb}の字形が{ga}（人体、尻）に変わっているものが多い" in body
+    if qualifier == "「あさ」の意に借りたのち":
+        return (f"のち{gb}（" in body and "を借りて、「あさ」の意に用い、さらにまた、" in body
+                and f"とから成る{ga}に変わった" in body)
+    if qualifier == "教育漢字":
+        return f"音符{gb}（" in body and f"教育漢字は音符が{ga}の形に変わった" in body
+    if qualifier == "墮の土":
+        return f"墮（堕の旧字体）の{gb}が{ga}に変わった俗字" in body
+    if qualifier == "のち、［竈の穴を除いた形］の省略形":
+        return f"{gb}（のち、［竈の穴を除いた形］、またその省略形{ga}に変わる" in body
+
+    # 「射」「廷」「般」では末尾の「変わった」が二組にかかる。
+    if qualifier in {"のち", "のち、誤って"}:
+        prefix = "のち、誤って、" if qualifier == "のち、誤って" else "のち、?"
+        for pairs in re.findall(prefix + r"([^、。]+に、[^、。]+に)変わった", body):
+            if any(pair in (f"{gb}が{ga}に", f"{gb}が{ga}の字形に", f"{gb}が音符の{ga}に")
+                   for pair in pairs.split("、")):
+                return True
+    if qualifier == "のち、誤って":
+        return (f"のち、{gb}が{ga}に誤り変わった" in body
+                or (f"もと、{gb}が本字" in body
+                    and f"のちに誤って、糸と、音符敏とから成る{ga}の字形に変わった" in body))
+    if qualifier != "のち":
+        return False
+
+    # 「倉」「竈」「盡」の変化後の二形をそれぞれ照合する。
+    if f"のちに{gb}が戸（戶）に変わった" in body:
+        return ga in ("戸", "戶")
+    if f"{gb}（のち、［竈の穴を除いた形］、またその省略形" in body:
+        return ga == "［竈の穴を除いた形］"
+    for names in re.findall(re.escape(gb) + r"（のち、音符([^（）]+)に変わる）", body):
+        if ga in names.split("・"):
+            return True
+    if ((f"もと、{gb}と書いた。" in body and f"のち、{ga}の字形に変わった" in body)
+            or f"{gb}（会意。欠と水とから成る）と書いたが、のち、形声の{ga}に変わった" in body
+            or (f"会意の{gb}で、" in body and f"とから成る形声字の{ga}に変わった" in body)
+            or f"のち［齅の］{gb}が{ga}に変わった" in body):
+        return True
+    # B（説明。のち、Aに変わる）。ほかの部品の括弧にまたがらない。
+    return bool(re.search(re.escape(gb) + r"（(?:[^（）]*。)?のち、?" + re.escape(ga)
+                          + r"(?:の形)?に変わ(?:る|った)[。）]", body))
+
+
 def supports_change(part, source, a, ga, kind, b, gb, qualifier):
     body = re.sub(r"\(MJ[0-9]{6}\)", "", part)
+    if kind == "変わる":
+        return supports_kawaru(body, source, a, ga, gb, qualifier)
     if kind == "変わった形":
         return supports_kawari(body, source, a, ga, gb, qualifier)
     if kind == "もとの字":
@@ -601,8 +673,9 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
                         raise ValueError(f"{at}: 見出しのない字が不正 {glyph}")
                 elif number not in index or index[number].glyph != glyph or glyph == "-":
                     raise ValueError(f"{at}: 検字番号と漢字を確認してください {number} {glyph}")
-            both_unlisted = a == b == "-" and kind in {"原字", "原形", "変形", "変わった形"} and ga != gb
-            if (a == b and not both_unlisted) or kind not in RELATIONS or qualifier not in QUALIFIERS:
+            both_unlisted = a == b == "-" and kind in {"原字", "原形", "変形", "変わった形", "変わる"} and ga != gb
+            qualifiers = KAWARU_QUALIFIERS if kind == "変わる" else QUALIFIERS
+            if (a == b and not both_unlisted) or kind not in RELATIONS or qualifier not in qualifiers:
                 raise ValueError(f"{at}: 二字の関係または限定が不正")
             if source not in index or section not in SECTIONS:
                 raise ValueError(f"{at}: 出典の検字番号または欄が不正")
@@ -620,7 +693,8 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
                 if not text.startswith(prefix):
                     continue
                 part = text[len(prefix):]
-                if kind not in part and not (kind == "通用" and "に通じ用いる" in part):
+                term = "変わ" if kind == "変わる" else kind
+                if term not in part and not (kind == "通用" and "に通じ用いる" in part):
                     continue
                 if kind == "原形":
                     if not supports_genkei(part, source, a, ga, b, gb, qualifier):
@@ -671,7 +745,7 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
                         continue
                 elif not supports_pair(part, source, kind, entries):
                     continue
-                if all(word in part for word in QUALIFIERS[qualifier]):
+                if kind == "変わる" or all(word in part for word in QUALIFIERS[qualifier]):
                     excerpts.append(part)
             if len(excerpts) != 1:
                 raise ValueError(f"{at}: 底本の記述から根拠を一つに特定できません")
@@ -777,7 +851,7 @@ def build(rows, directory, relations=None):
                     source_number TEXT NOT NULL REFERENCES entries(number),
                     section TEXT NOT NULL, page INTEGER NOT NULL, evidence TEXT NOT NULL,
                     CHECK (subject IS NOT NULL OR object IS NOT NULL
-                           OR (relation IN ('原字', '原形', '変形', '変わった形') AND subject_glyph <> object_glyph))
+                           OR (relation IN ('原字', '原形', '変形', '変わった形', '変わる') AND subject_glyph <> object_glyph))
                 );
                 CREATE INDEX by_subject ON relations(subject);
                 CREATE UNIQUE INDEX by_relation ON relations(

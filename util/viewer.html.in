@@ -98,6 +98,7 @@ nav.single button{display:none}
 <button data-mode="relation" data-value="旉" data-type="変わった形">「敷」の二つの「旉」</button>
 <button data-mode="relation" data-value="网" data-type="変わった形">「网」が変わった三つの形</button>
 <button data-mode="relation" data-value="辵" data-type="変わった形">「辵」の元の形を比べる</button>
+<button data-mode="relation" data-value="又" data-type="変わる">「又」から「寸」「丑」へ</button>
 <button data-mode="relation" data-value="㐬">「流」の二つの「㐬」</button>
 <button data-mode="related" data-value="兔">関連字「兔」</button>
 <button data-mode="comment" data-value="？">疑問符のある註</button>
@@ -383,6 +384,24 @@ function renderRelations(q,out){
         title.append(first,alias+"は"+origin,second,shape+"が"+modifier+"変わった形");
         if(detail!=="勹（ホウ）とは別") detail="";
       }
+    }else if(kind==="変わる"){
+      // 底本の「BがAに変わった」の順に読めるようにする。
+      if(prefix) title.append(prefix+"、");
+      if(detail==="墮の土"){
+        title.append("墮の");
+      }else if(detail==="熟語「匹雛」での説"){
+        title.append("熟語「匹雛」では、");
+      }else if(detail==="教育漢字"){
+        title.append("教育漢字では、音符の");
+      }else if(detail==="楷書での例"){
+        title.append("楷書では、");
+      }else if(["さらに","多くの字で","「あさ」の意に借りたのち"].includes(detail)){
+        title.append(detail+"、");
+      }
+      const mistake=detail==="誤り" || detail==="誤って";
+      const ending=detail==="熟語「匹雛」での説"?"という":detail==="楷書での例"?"例が少なくない":"";
+      title.append(second,mistake?"が誤って":"が",first,"に変わった"+ending);
+      if(!detail.endsWith("の省略形")) detail="";
     }else if(kind==="変形"){
       if(detail==="変形したものという"){
         title.append(first,"は",second,"の字形が変形したものという");
