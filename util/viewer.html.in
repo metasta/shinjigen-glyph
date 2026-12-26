@@ -384,6 +384,10 @@ function renderRelations(q,out){
         title.append(first,alias+"は"+origin,second,shape+"が"+modifier+"変わった形");
         if(detail!=="勹（ホウ）とは別") detail="";
       }
+    }else if(kind==="変える"){
+      const how=detail==="少し"?"の字形を少し":detail==="一部"?"の字形の一部を":"の字形を";
+      title.append(first,"は"+prefix,second,how+"変えたもの");
+      if(detail!=="無の略字") detail="";
     }else if(kind==="変わる"){
       // 底本の「BがAに変わった」の順に読めるようにする。
       if(prefix) title.append(prefix+"、");

@@ -120,7 +120,7 @@ def split_note(note):
 
 
 VARIANT_TERMS = {"別体", "異体", "異形"}
-CHANGE_TERMS = {"変形", "くずれ", "もとの字", "変わった形", "変わる"}
+CHANGE_TERMS = {"変形", "くずれ", "もとの字", "変わった形", "変わる", "変える"}
 DIRECTED_FORMS = ({"俗字", "本字", "原字", "略字", "古字", "正字", "誤字", "原形", "古い字形"}
                   | VARIANT_TERMS | CHANGE_TERMS)
 RELATIONS = {"別字", "通用", "混用"} | DIRECTED_FORMS
@@ -225,7 +225,15 @@ QUALIFIERS = {
 KAWARU_QUALIFIERS = {
     "-", "のち", "さらに", "誤り", "一説に", "一説に、誤り", "のち、誤って",
     "熟語「匹雛」での説", "楷書での例", "多くの字で", "「あさ」の意に借りたのち",
-    "のち、［竈の穴を除いた形］の省略形", "教育漢字", "墮の土",
+    "のち、［竈の穴を除いた形］の省略形", "教育漢字", "墮の土", "変じて",
+}
+
+
+# 同じ関係を表す活用形や表記をまとめる。採否は各関係の照合関数で決める。
+CHANGE_MARKERS = {"変わる": ("変わ", "かわる", "かわった", "変じて"), "変える": ("変え",)}
+CHANGE_QUALIFIERS = {
+    "変わる": KAWARU_QUALIFIERS,
+    "変える": {"-", "少し", "一部", "一説に", "無の略字", "のち"},
 }
 
 
@@ -299,7 +307,13 @@ def supports_kawari(body, source, a, ga, gb, qualifier):
     return any(ga in names.split("・") for names in re.findall(pattern, body))
 
 
-def supports_kawaru(body, source, a, ga, gb, qualifier):
+def supports_kawaru(body, source, a, ga, b, gb, qualifier):
+    if qualifier == "変じて":
+        return b == source and body.startswith(f"変じて{ga}の字形になり")
+    if qualifier == "のち" and f"もと、{gb}（" in body and f"とから成る{ga}にかわった" in body:
+        return True
+    if qualifier == "-" and f"{gb}（{ga}の形にかわる）" in body:
+        return True
     # 変化後がA、変化前がB。「変わった形」は supports_kawari で別に扱う。
     if qualifier == "-":
         return f"{gb}が、ものみ、諸侯の意を表わした。この字形が変わって{ga}となり" in body
@@ -364,7 +378,19 @@ def supports_kawaru(body, source, a, ga, gb, qualifier):
 def supports_change(part, source, a, ga, kind, b, gb, qualifier):
     body = re.sub(r"\(MJ[0-9]{6}\)", "", part)
     if kind == "変わる":
-        return supports_kawaru(body, source, a, ga, gb, qualifier)
+        return supports_kawaru(body, source, a, ga, b, gb, qualifier)
+    if kind == "変える":
+        if qualifier == "のち":
+            return f"のちに{gb}を音符{ga}に変えた" in body
+        if a != source:
+            return False
+        return any(phrase in body for phrase in {
+            "-": [f"省略形{gb}の字形を変えたもの"],
+            "少し": [f"{gb}から字形を少し変えて、{ga}の字", f"{gb}（まつ）の字形を少し変えて"],
+            "一部": [f"{gb}の字形の一部を変え", f"{gb}の字の一部を変え"],
+            "一説に": [f"一説に、{gb}の字形を変えて転用したものという"],
+            "無の略字": [f"{gb}の字形を変えて無の略字とした"],
+        }[qualifier])
     if kind == "変わった形":
         return supports_kawari(body, source, a, ga, gb, qualifier)
     if kind == "もとの字":
@@ -674,7 +700,7 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
                 elif number not in index or index[number].glyph != glyph or glyph == "-":
                     raise ValueError(f"{at}: 検字番号と漢字を確認してください {number} {glyph}")
             both_unlisted = a == b == "-" and kind in {"原字", "原形", "変形", "変わった形", "変わる"} and ga != gb
-            qualifiers = KAWARU_QUALIFIERS if kind == "変わる" else QUALIFIERS
+            qualifiers = CHANGE_QUALIFIERS.get(kind, QUALIFIERS)
             if (a == b and not both_unlisted) or kind not in RELATIONS or qualifier not in qualifiers:
                 raise ValueError(f"{at}: 二字の関係または限定が不正")
             if source not in index or section not in SECTIONS:
@@ -693,8 +719,8 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
                 if not text.startswith(prefix):
                     continue
                 part = text[len(prefix):]
-                term = "変わ" if kind == "変わる" else kind
-                if term not in part and not (kind == "通用" and "に通じ用いる" in part):
+                markers = CHANGE_MARKERS.get(kind, (kind,))
+                if not any(term in part for term in markers) and not (kind == "通用" and "に通じ用いる" in part):
                     continue
                 if kind == "原形":
                     if not supports_genkei(part, source, a, ga, b, gb, qualifier):
@@ -745,7 +771,7 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
                         continue
                 elif not supports_pair(part, source, kind, entries):
                     continue
-                if kind == "変わる" or all(word in part for word in QUALIFIERS[qualifier]):
+                if kind in CHANGE_QUALIFIERS or all(word in part for word in QUALIFIERS[qualifier]):
                     excerpts.append(part)
             if len(excerpts) != 1:
                 raise ValueError(f"{at}: 底本の記述から根拠を一つに特定できません")
