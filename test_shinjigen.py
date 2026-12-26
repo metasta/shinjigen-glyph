@@ -358,6 +358,8 @@ class DatabaseTest(unittest.TestCase):
                 self.assertEqual(next(reader), list(sj.Entry._fields))
                 self.assertEqual(list(reader), [list(map(str, r)) for r in self.rows])
             records = sj.read_relations(self.rows)
+            linked = html.split("const relations = ", 1)[1].split(";\n", 1)[0]
+            self.assertEqual(json.loads(linked), [list(r) for r in records])
             with (directory / "shinjigen.relations.tsv").open(encoding="utf-8", newline="") as f:
                 reader = csv.reader(f, delimiter="\t")
                 self.assertEqual(next(reader), list(sj.Relation._fields))

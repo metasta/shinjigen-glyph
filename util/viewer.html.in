@@ -41,6 +41,14 @@ a:hover,a:focus-visible{color:#943b26}
 mark{background:#ffe29b;color:inherit;border-radius:2px}
 #results>button{margin:10px 8px 0 0;font-size:14px}
 .place{display:block;font-size:12px}
+.relation-link{display:block;font-size:14px;margin-top:5px}
+.fact h2{margin:0;padding:12px 16px;font-size:18px;background:#f0f4ee;line-height:1.9}
+.fact h2 a{display:inline-block;white-space:nowrap;text-decoration:none;border-bottom:1px solid;line-height:1.4}
+.fact .glyph{font-size:24px;line-height:1.2}
+.fact .citation{padding:12px 16px;overflow-wrap:anywhere}
+.citation+.citation{border-top:1px solid var(--rule)}
+.citation small{display:block;margin-bottom:3px}
+nav.single button{display:none}
 .hit{box-shadow:inset 4px 0 #bc4b32}
 @media(max-width:680px){
  main{padding:16px 12px 40px}
@@ -54,7 +62,7 @@ mark{background:#ffe29b;color:inherit;border-radius:2px}
  .glyph{font-size:33px}
  .num,.code{font-size:13px}
  #summary{flex-basis:100%}
- nav.single button{display:none}
+ .fact h2,.fact .citation{padding:9px 10px;font-size:15px}
 }
 </style>
 <main>
@@ -65,8 +73,9 @@ mark{background:#ffe29b;color:inherit;border-radius:2px}
 </header>
 <div class="filters">
 <input type="search" id="query" aria-label="検索語" aria-describedby="hint" placeholder="漢字、検字番号、MJ文字図形名、UCS" autocomplete="off">
-<select id="mode" aria-label="検索対象"><option value="key">漢字・番号</option><option value="note">備考全体</option><option value="source">底本の記述</option><option value="comment">入力者註</option><option value="related">関連字</option><option value="page">本文ページ</option></select>
+<select id="mode" aria-label="検索対象"><option value="key">漢字・番号</option><option value="note">備考全体</option><option value="source">底本の記述</option><option value="comment">入力者註</option><option value="related">関連字</option><option value="relation">字形間の関係</option><option value="page">本文ページ</option></select>
 <select id="kind" aria-label="種別"><option value="">すべての種別</option></select>
+<select id="type" aria-label="関係の種類" hidden><option value="">すべての関係</option></select>
 <button id="reset">クリア</button>
 </div>
 <p id="hint"></p>
@@ -74,6 +83,7 @@ mark{background:#ffe29b;color:inherit;border-radius:2px}
 <button>弁</button><button>2692'</button><button>MJ023112</button><button>U+8AAA</button>
 <button data-mode="source" data-value="陜 別字">底本で「陜」「別字」</button>
 <button data-mode="comment" data-value="酉 はね">註で「酉」「はね」</button>
+<button data-mode="relation" data-value="">字形間の関係（試験）</button>
 <button data-mode="related" data-value="兔">関連字「兔」</button>
 <button data-mode="comment" data-value="？">疑問符のある註</button>
 <button data-mode="key" data-value="--------">MJ未記載</button>
@@ -84,6 +94,7 @@ mark{background:#ffe29b;color:inherit;border-radius:2px}
 <script>
 "use strict";
 const data = /*ENTRIES*/[];
+const relations = /*RELATIONS*/[];
 const $ = id => document.getElementById(id);
 const fields = {
   key:["漢字、検字番号、MJ文字図形名、UCS","完全一致で検索します。見出しにない字は「関連字」や「備考全体」でも探せます。"],
@@ -91,6 +102,7 @@ const fields = {
   source:["例　陜 別字","底本の抜粋・要約を検索します。空白で区切ると、すべての語を含む行に絞れます。"],
   comment:["例　酉 はね","入力者の観察や提案を検索します。空白で区切ると、すべての語を含む行に絞れます。"],
   related:["例　兔、叱","入力者註に「関連字」として明記した字で引きます。空欄で一覧を表示します。"],
+  relation:["漢字・番号で絞り込み（例　汩）","試験採録した関係だけを表示します。二字のどちらからでも検索できます。下線のある字から見出しを開けます。"],
   page:["本文ページ（例 643）","本文のページ番号を半角数字で入力してください。"]
 };
 const byParent = new Map(), notes = new Map(), references = new Map();
@@ -103,6 +115,18 @@ for(const row of data){
   notes.set(row[0],{source:source.replace(/;$/,""),comment});
 }
 for(const name of new Set(data.map(r=>r[5]))) $("kind").add(new Option(name,name));
+// 同じ関係を別の項目でも説明しているときは、出典をまとめて表示する。
+const facts=new Map(), partners=new Map();
+for(const [a,,kind,b,,qualifier,source,section,page,evidence] of relations){
+  const key=[a,kind,b,qualifier].join("/");
+  if(!facts.has(key)) facts.set(key,{a,b,kind,qualifier,sources:[]});
+  facts.get(key).sources.push({source,section,page,evidence});
+  for(const [n,other] of [[a,b],[b,a]]){
+    if(!partners.has(n)) partners.set(n,new Set());
+    partners.get(n).add(other);
+  }
+}
+for(const type of new Set(relations.map(r=>r[2]))) $("type").add(new Option(type,type));
 const limit = 30;
 let start = 0;
 function matches([n,m,u,g,p,k,t,page],q,mode,kind,terms){
@@ -126,11 +150,12 @@ function part(container,cls,text){
   container.append(el);
   return el;
 }
-function fragment(q,mode="key",kind="",offset=0){
+function fragment(q,mode="key",kind="",offset=0,type=""){
   const params=new URLSearchParams();
   if(q) params.set("q",q);
   if(mode!=="key") params.set("mode",mode);
-  if(kind) params.set("kind",kind);
+  if(kind && mode!=="relation") params.set("kind",kind);
+  if(type && mode==="relation") params.set("type",type);
   if(offset) params.set("start",offset);
   return params.toString()?"#"+params:"";
 }
@@ -205,15 +230,59 @@ function alternatives(out,q,mode){
     out.append(b);
   }
 }
+function entryLink(n){
+  const link=document.createElement("a"), row=references.get(n);
+  link.href=fragment(n);
+  link.title=row[1]+"　"+row[7]+"頁";
+  const glyph=document.createElement("span");
+  glyph.className="glyph";
+  glyph.textContent=row[3];
+  link.append(n+"「",glyph,"」");
+  return link;
+}
+function renderRelations(q,out){
+  const type=$("type").value;
+  const hits=[...facts.values()].filter(f=>
+    (!type || f.kind===type) && [f.a,f.b].some(n=>matches(references.get(n),q,"key","",[])));
+  const count=hits.reduce((sum,f)=>sum+f.sources.length,0);
+  $("summary").textContent="関係 "+hits.length+"件 ／ 出典別 "+count+"件";
+  $("summary").parentElement.classList.add("single");
+  if(!hits.length) part(out,"note","試験採録の範囲に該当する関係がありません。検索語や関係の種類を変えてください。");
+  for(const {a,b,kind,qualifier,sources} of hits){
+    const card=document.createElement("article");
+    card.className="fact";
+    const title=document.createElement("h2");
+    const prefix=qualifier==="-"?"":qualifier;
+    if(kind==="俗字" || kind==="本字"){
+      title.append(entryLink(a),"は"+prefix,entryLink(b),"の"+kind);
+    }else{
+      const phrase={別字:"別字",通用:"通用する",混用:"混用される"}[kind];
+      title.append(entryLink(a),"と",entryLink(b),"は"+prefix+phrase);
+    }
+    card.append(title);
+    for(const {source,section,page,evidence} of sources){
+      const block=part(card,"citation","");
+      const cite=document.createElement("small");
+      const row=references.get(source);
+      cite.textContent=page+"頁　"+source+"「"+row[3]+"」　"+section;
+      block.append(cite);
+      appendText(block,evidence,[],source);
+    }
+    out.append(card);
+  }
+}
 function render(){
   const mode=$("mode").value, kind=$("kind").value;
   const q=mode==="note"?$("query").value:$("query").value.trim();
   const terms=q ? (mode==="comment" || mode==="source" ? q.split(/\s+/) : [q]) : [];
   [$("query").placeholder,$("hint").textContent]=fields[mode];
-  const hits=data.filter(row=>matches(row,q,mode,kind,terms));
-  const numbers=new Set(hits.map(r=>r[0])), parents=[...new Set(hits.map(r=>r[4]))];
+  $("kind").hidden=mode==="relation";
+  $("type").hidden=mode!=="relation";
   const out=$("results");
   out.replaceChildren();
+  if(mode==="relation") return renderRelations(q,out);
+  const hits=data.filter(row=>matches(row,q,mode,kind,terms));
+  const numbers=new Set(hits.map(r=>r[0])), parents=[...new Set(hits.map(r=>r[4]))];
   if(start>=parents.length) start=0;
   const end=Math.min(start+limit,parents.length);
   $("summary").textContent=hits.length.toLocaleString("ja")+"件一致 ／ "+parents.length.toLocaleString("ja")+"組"+(end?"　"+(start+1)+"–"+end+"組目":"");
@@ -242,19 +311,26 @@ function render(){
       const vs=[...g][1];
       part(code,"code",u+(vs?" U+"+vs.codePointAt(0).toString(16).toUpperCase():""));
       showNote(line,n,t,mode,hit?terms:[]);
+      if(partners.has(n)){
+        const link=document.createElement("a");
+        link.className="relation-link";
+        link.href=fragment(n,"relation");
+        link.textContent=[...partners.get(n)].map(id=>id+"「"+references.get(id)[3]+"」").join("・")+"との関係を見る";
+        line.querySelector(".note").append(link);
+      }
     }
     out.append(group);
   }
 }
 function update(){
   render();
-  const hash=fragment($("query").value,$("mode").value,$("kind").value,start);
+  const hash=fragment($("query").value,$("mode").value,$("kind").value,start,$("type").value);
   history.replaceState(null,"",location.href.split("#")[0]+hash);
 }
 function restore(){
   const params=new URLSearchParams(location.hash.slice(1));
   $("query").value=params.get("q")||"";
-  for(const id of ["mode","kind"]){
+  for(const id of ["mode","kind","type"]){
     $(id).value=params.get(id)||"";
     if($(id).selectedIndex<0) $(id).selectedIndex=0;
   }
@@ -266,17 +342,23 @@ function refresh(){start=0;update()}
 function setQuery(q,mode){
   $("mode").value=mode;
   $("kind").value="";
+  $("type").value="";
   $("query").value=q;
   refresh();
 }
 $("query").oninput=refresh;
-$("mode").onchange=refresh;
+$("mode").onchange=()=>{
+  if($("mode").value==="relation") $("kind").value="";
+  else $("type").value="";
+  refresh();
+};
+$("type").onchange=refresh;
 $("kind").onchange=refresh;
 $("reset").onclick=()=>setQuery("","key");
 $("previous").onclick=()=>{start-=limit;update()};
 $("next").onclick=()=>{start+=limit;update()};
 for(const b of document.querySelectorAll(".examples button")){
-  b.onclick=()=>setQuery(b.dataset.value||b.textContent,b.dataset.mode||"key");
+  b.onclick=()=>setQuery(b.dataset.value??b.textContent,b.dataset.mode||"key");
 }
 // 参照先からブラウザの「戻る」で検索条件と読んでいた場所に戻れるようにする。
 $("results").addEventListener("click",event=>{

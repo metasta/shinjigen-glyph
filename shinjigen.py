@@ -293,8 +293,10 @@ def build(rows, directory, relations=None):
                 con.executemany("INSERT INTO relations VALUES (?,?,?,?,?,?,?,?,?,?)", relations)
         html = Path(temp) / "shinjigen.html"
         template = (ROOT / "util" / "viewer.html.in").read_text(encoding="utf-8")
-        data = json.dumps(rows, ensure_ascii=False).replace("<", r"\u003c")
-        html.write_text(template.replace("/*ENTRIES*/[]", data), encoding="utf-8")
+        for marker, records in (("/*ENTRIES*/[]", rows), ("/*RELATIONS*/[]", relations)):
+            data = json.dumps(records, ensure_ascii=False).replace("<", r"\u003c")
+            template = template.replace(marker, data)
+        html.write_text(template, encoding="utf-8")
         for path in (tsv, links, db, html):
             path.replace(directory / path.name)
 
