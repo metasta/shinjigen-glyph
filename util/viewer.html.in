@@ -120,8 +120,9 @@ for(const name of new Set(data.map(r=>r[5]))) $("kind").add(new Option(name,name
 // 同じ関係を別の項目でも説明しているときは、出典をまとめて表示する。
 const facts=new Map(), partners=new Map();
 for(const [a,ga,kind,b,gb,qualifier,source,section,page,evidence] of relations){
-  const key=JSON.stringify([a,kind,b,gb,qualifier]);
-  if(!facts.has(key)) facts.set(key,{a,b,gb,kind,qualifier,sources:[]});
+  const directed=kind==="通用" && /に通用|に通じ用いる/.test(evidence);
+  const key=JSON.stringify([a,kind,b,gb,qualifier,directed]);
+  if(!facts.has(key)) facts.set(key,{a,b,gb,kind,qualifier,directed,sources:[]});
   facts.get(key).sources.push({source,section,page,evidence});
   for(const [n,other,glyph] of [[a,b,gb],[b,a,ga]]){
     if(n==="-") continue;
@@ -259,7 +260,8 @@ function relationHits(q,type){
     if(matches(references.get(f.a),q,"key","",[])) return true;
     if(f.b!=="-") return matches(references.get(f.b),q,"key","",[]);
     if(q===f.gb) return true;
-    if([...f.gb].length!==1) return false;
+    if(f.gb.startsWith("※(")) return false;
+    if(q===[...f.gb][0]) return true;
     const code=q.toUpperCase();
     if(code==="U+"+f.gb.codePointAt(0).toString(16).toUpperCase()) return true;
     return /^MJ[0-9]{6}$/.test(code) && f.sources.some(s=>s.evidence.includes(f.gb+"("+code+")"));
@@ -279,7 +281,7 @@ function renderRelations(q,out){
   const count=hits.reduce((sum,f)=>sum+f.sources.length,0);
   const end=paginate(hits.length,"関係 "+hits.length+"件 ／ 出典別 "+count+"件","件目");
   if(!hits.length) part(out,"note","採録した関係に該当するものがありません。「底本の記述」でも検索できます。");
-  for(const {a,b,gb,kind,qualifier,sources} of hits.slice(start,end)){
+  for(const {a,b,gb,kind,qualifier,directed,sources} of hits.slice(start,end)){
     const card=document.createElement("article");
     card.className="fact";
     const title=document.createElement("h2");
@@ -287,6 +289,8 @@ function renderRelations(q,out){
     const second=b==="-"?unlistedGlyph(gb):entryLink(b);
     if(kind==="俗字" || kind==="本字"){
       title.append(entryLink(a),"は"+prefix,second,"の"+kind);
+    }else if(directed){
+      title.append(entryLink(a),"は"+prefix,second,"に通用する");
     }else{
       const phrase={別字:"別字",通用:"通用する",混用:"混用される"}[kind];
       if(qualifier==="説文では") title.append("『説文』では、");
@@ -296,13 +300,16 @@ function renderRelations(q,out){
     if(qualifier!=="-" && !prefix && qualifier!=="説文では"){
       part(card,"detail",qualifier);
     }
-    if(b==="-") part(card,"detail",gb.startsWith("※(")?
-      "相手字は備考の字形説明で示しています。":unlistedLabel(gb)+"には独立した検字番号がありません。");
+    if(b==="-"){
+      const mj=sources[0].evidence.split(gb+"(")[1]?.match(/^MJ[0-9]{6}(?=\))/)?.[0];
+      const label=unlistedLabel(gb)+(mj?"（"+mj+"）":"");
+      part(card,"detail",gb.startsWith("※(")?
+        "相手字は備考の字形説明で示しています。":label+"には独立した検字番号がありません。");
+    }
     for(const {source,section,page,evidence} of sources){
       const block=part(card,"citation","");
       const cite=document.createElement("small");
-      const row=references.get(source);
-      cite.textContent=page+"頁　"+source+"「"+row[3]+"」　"+section;
+      cite.append(page+"頁　",entryLink(source),"　"+section);
       block.append(cite);
       appendText(block,evidence,[],source);
     }
