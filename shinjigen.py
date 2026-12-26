@@ -118,10 +118,18 @@ def split_note(note):
     return source.removesuffix(";"), comment
 
 
-# 別字・通用・混用は、二字を対等に扱う記述だけを試験採録する。
+# 別字・通用・混用は、二字を対等に扱う記述を掲載順に並べる。
 SYMMETRIC = {"別字", "通用", "混用"}
 RELATIONS = SYMMETRIC | {"俗字", "本字"}
-SECTIONS = {"なりたち": "なりたち：", "意味": "意味：", "参考": "（参考）"}
+SECTIONS = {"なりたち": "なりたち：", "意味": "意味：", "参考": "（参考）", "部首解説": "部首解説："}
+# 限定は原則として備考の語句を使う。離れた箇所をまとめた場合は両方を照合する。
+QUALIFIERS = {
+    "-": (), "もと": ("もと",), "本来": ("本来",), "のち": ("のち",),
+    "い、地名": ("い、地名",), "説文では": ("説文では",),
+    "言い争う、また、雉の鳴く声の意": ("言い争う、また、雉の鳴く声の意",),
+    "もと、わらうさまの意": ("もと、わらうさまの意",),
+    "「説文」以後（六朝ごろ以後は混用）": ("「説文」", "区別して以後", "六朝ごろ以後", "混用"),
+}
 
 
 class Relation(NamedTuple):
@@ -140,6 +148,7 @@ class Relation(NamedTuple):
 def read_relations(rows, path=ROOT / "relations.tsv"):
     index = {r.number: r for r in rows}
     position = {r.number: i for i, r in enumerate(rows)}
+    bases = {r.glyph[0] for r in rows}
     # 本文が次のページに続く場合は、次の親字が始まるページまでを許す。
     last_page = {}
     end = 1176
@@ -159,14 +168,22 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
             if len(fields) != len(Relation._fields) - 1:
                 raise ValueError(f"{at}: タブ区切りの9列が必要")
             a, ga, kind, b, gb, qualifier, source, section, page = fields
-            for number, glyph in ((a, ga), (b, gb)):
+            # 見出しのない字はBだけに許す。備考にある字または字形説明をそのまま残す。
+            endpoints = [(a, ga)]
+            if b == "-":
+                if (kind != "別字" or gb in bases
+                        or not re.fullmatch(r"[^\s0-9※-]|※\([^)]+\)", gb)):
+                    raise ValueError(f"{at}: 見出しのない相手字が不正 {gb}")
+            else:
+                endpoints.append((b, gb))
+            for number, glyph in endpoints:
                 if number not in index or index[number].glyph != glyph or glyph == "-":
                     raise ValueError(f"{at}: 検字番号と漢字を確認してください {number} {glyph}")
-            if a == b or kind not in RELATIONS or qualifier not in ("-", "もと"):
+            if a == b or kind not in RELATIONS or qualifier not in QUALIFIERS:
                 raise ValueError(f"{at}: 二字の関係または限定が不正")
-            if kind in SYMMETRIC and position[a] > position[b]:
+            if b != "-" and kind in SYMMETRIC and position[a] > position[b]:
                 raise ValueError(f"{at}: {kind}の二字は掲載順に指定してください")
-            if source not in (a, b) or section not in SECTIONS:
+            if source not in index or source not in (a, b) or section not in SECTIONS:
                 raise ValueError(f"{at}: 出典の検字番号または欄が不正")
             if not page.isdecimal() or not index[source].page <= int(page) <= last_page[source]:
                 raise ValueError(f"{at}: 出典の本文ページが範囲外")
@@ -175,10 +192,10 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
             other = gb if source == a else ga
             excerpts = [part[len(prefix):] for part in body.split(";")
                         if part.startswith(prefix) and kind in part and other in part
-                        and (qualifier == "-" or qualifier in part)]
+                        and all(word in part for word in QUALIFIERS[qualifier])]
             if len(excerpts) != 1:
                 raise ValueError(f"{at}: 底本の記述から根拠を一つに特定できません")
-            key = (a, kind, b, source, section)
+            key = (a, kind, b, gb, source, section)
             if key in seen:
                 raise ValueError(f"{at}: 同じ関係と出典が重複")
             seen.add(key)
@@ -216,11 +233,23 @@ def find(rows, key, note=False, *, mode="key", kind=None, group=False):
     return [r for r in rows if r.parent in parents]
 
 
+def matches_unlisted(record, key):
+    if record.object != "-" or not key:
+        return False
+    glyph = record.object_glyph
+    if len(glyph) != 1:
+        return key == glyph
+    code = key.upper()
+    if re.fullmatch("MJ[0-9]{6}", code):
+        return f"{glyph}({code})" in record.evidence
+    return glyph == key or code == f"U+{ord(glyph):04X}"
+
+
 def find_relations(rows, relations, key=None, relation=None):
     # 親字の組には広げず、指定した字形に直接関わる出典だけを返す。
     numbers = {r.number for r in rows if key is None or matches(r, key, "key", ())}
     return [r for r in relations if (relation is None or r.relation == relation)
-            and (r.subject in numbers or r.object in numbers)]
+            and (r.subject in numbers or r.object in numbers or matches_unlisted(r, key))]
 
 
 def write_tsv(rows, stream, columns=Entry._fields):
@@ -254,17 +283,21 @@ def build(rows, directory, relations=None):
                 CREATE TABLE relations (
                     subject TEXT NOT NULL REFERENCES entries(number),
                     subject_glyph TEXT NOT NULL, relation TEXT NOT NULL,
-                    object TEXT NOT NULL REFERENCES entries(number),
+                    object TEXT REFERENCES entries(number),
                     object_glyph TEXT NOT NULL, qualifier TEXT NOT NULL,
                     source_number TEXT NOT NULL REFERENCES entries(number),
-                    section TEXT NOT NULL, page INTEGER NOT NULL, evidence TEXT NOT NULL,
-                    PRIMARY KEY (subject, relation, object, source_number, section)
+                    section TEXT NOT NULL, page INTEGER NOT NULL, evidence TEXT NOT NULL
+                );
+                CREATE UNIQUE INDEX by_relation ON relations(
+                    subject, relation, coalesce(object, object_glyph), source_number, section
                 );
                 CREATE INDEX by_object ON relations(object);
                 CREATE VIEW relation_lookup AS
-                    SELECT subject AS number, object AS other_number, relations.* FROM relations
+                    SELECT subject AS number, object AS other_number, relations.*,
+                           subject_glyph AS glyph, object_glyph AS other_glyph FROM relations
                     UNION ALL
-                    SELECT object AS number, subject AS other_number, relations.* FROM relations;
+                    SELECT object AS number, subject AS other_number, relations.*,
+                           object_glyph AS glyph, subject_glyph AS other_glyph FROM relations;
                 CREATE INDEX by_parent ON entries(parent);
                 CREATE INDEX by_ucs ON entries(ucs);
                 CREATE INDEX by_glyph ON entries(glyph);
@@ -290,7 +323,9 @@ def build(rows, directory, relations=None):
                      None if r.ucs == "-" else r.ucs, None if r.glyph == "-" else r.glyph,
                      r.parent, r.kind, r.note, r.page) for i, r in enumerate(rows, 1)
                 ))
-                con.executemany("INSERT INTO relations VALUES (?,?,?,?,?,?,?,?,?,?)", relations)
+                con.executemany("INSERT INTO relations VALUES (?,?,?,?,?,?,?,?,?,?)", (
+                    r._replace(object=None) if r.object == "-" else r for r in relations
+                ))
         html = Path(temp) / "shinjigen.html"
         template = (ROOT / "util" / "viewer.html.in").read_text(encoding="utf-8")
         for marker, records in (("/*ENTRIES*/[]", rows), ("/*RELATIONS*/[]", relations)):
@@ -322,7 +357,7 @@ def main():
     query.set_defaults(mode="key")
     query.add_argument("--kind", choices=sorted(KINDS), help="一致する行を種別で絞り込む")
     query.add_argument("--group", action="store_true", help="同じ親字の行も表示（漢字・番号では常に表示）")
-    links = commands.add_parser("relations", help="二字のどちらからでも関係と出典を検索（試験）")
+    links = commands.add_parser("relations", help="二字のどちらからでも関係と出典を検索")
     links.add_argument("key", nargs="?", help="漢字・検字番号・MJ文字図形名・UCS。省略で全件")
     links.add_argument("--type", choices=sorted(RELATIONS), help="関係の種類で絞り込む")
     args = parser.parse_args()
@@ -343,7 +378,7 @@ def main():
             build(rows, ROOT / "build", relations)
             print("build/ に閲覧用HTML、TSV、SQLiteを生成しました")
         print(f"{len(rows):,}件、親字・新字 {sum(r.kind in HEADS for r in rows):,}件")
-        print(f"字形間の関係（試験） 出典別に{len(relations)}件")
+        print(f"字形間の関係 出典別に{len(relations)}件")
     except (ValueError, OSError, sqlite3.Error) as e:
         parser.error(str(e))
     return 0

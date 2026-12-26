@@ -331,6 +331,9 @@ class DatabaseTest(unittest.TestCase):
                 valid.replace("俗字", "別体"), valid.replace("もと", "不明"),
                 valid.replace("45", "79"), valid.replace("意味", "参考"),
                 line("137 仙 俗字 137 仙 もと 137 意味 45"),
+                line("629 刺 別字 - 剌 - 629 参考 116"),
+                line("8882 陝 別字 - 陜 - - 参考 1068"),
+                line("8882 陝 別字 - 陜 もと 8882 参考 1068"),
                 line("649 剌 別字 629 刺 - 649 参考 118"),
                 line("380 僊 本字 137 仙 もと 380 なりたち 79"),
                 line("2248 辧 本字 2244 弁 - 2245 なりたち 335"),
@@ -374,9 +377,10 @@ class DatabaseTest(unittest.TestCase):
                 """).fetchall()
                 self.assertEqual(data, self.rows)
                 self.assertEqual(db.execute("SELECT count(*) FROM variants").fetchone(), (2749,))
-                self.assertEqual(db.execute("SELECT * FROM relations ORDER BY rowid").fetchall(), records)
+                stored = [r._replace(object=None) if r.object == "-" else r for r in records]
+                self.assertEqual(db.execute("SELECT * FROM relations ORDER BY rowid").fetchall(), stored)
                 both = db.execute("SELECT number, other_number, subject, object FROM relation_lookup")
-                self.assertCountEqual(both, [(a, b, r.subject, r.object) for r in records
+                self.assertCountEqual(both, [(a, b, r.subject, r.object) for r in stored
                                              for a, b in [(r.subject, r.object), (r.object, r.subject)]])
                 parts = db.execute("SELECT number, source, comment FROM notes ORDER BY position")
                 self.assertEqual(parts.fetchall(), [(r.number, *sj.split_note(r.note))
