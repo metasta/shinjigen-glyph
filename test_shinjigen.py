@@ -393,6 +393,15 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual([r.object_glyph for r in sj.find_relations(self.rows, records, "柿")], ["杮"])
         self.assertEqual([r.page for r in unlisted if r.object_glyph == "𣎳"], [486])
 
+    def test_unlisted_subject(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "relations.tsv"
+            path.write_text("\t".join(sj.Relation._fields[:-1]) + "\n" +
+                            "-\t𢑷\t本字\t2305\t彙\t-\t2305\tなりたち\t343\n", encoding="utf-8")
+            records = sj.read_relations(self.rows, path)
+            for key in ("彙", "𢑷", "mj035744", "U+22477"):
+                self.assertEqual(sj.find_relations(self.rows, records, key), records)
+
     def test_invalid_relations(self):
         header = "\t".join(sj.Relation._fields[:-1]) + "\n"
         def line(fields):
@@ -410,6 +419,9 @@ class DatabaseTest(unittest.TestCase):
                 line("8882 陝 別字 - 陜 - - 参考 1068"),
                 line("8882 陝 別字 - 陜 もと 8882 参考 1068"),
                 line("8882 陝 別字 - 。 - 8882 参考 1068"),
+                line("- 陜 別字 8882 陝 - 8882 参考 1068"),
+                line("- 辧 本字 2245 辨 - 2245 なりたち 335"),
+                line("- 吅 本字 - 隓 - 1285 なりたち 198"),
                 line("649 剌 別字 629 刺 - 649 参考 118"),
                 line("57 九 通用 4878 玖 - 4878 意味 655"),
                 line("2865 招 通用 948 召 - 2865 なりたち 407"),
@@ -458,7 +470,8 @@ class DatabaseTest(unittest.TestCase):
                 """).fetchall()
                 self.assertEqual(data, self.rows)
                 self.assertEqual(db.execute("SELECT count(*) FROM variants").fetchone(), (2749,))
-                stored = [r._replace(object=None) if r.object == "-" else r for r in records]
+                stored = [r._replace(subject=None if r.subject == "-" else r.subject,
+                                     object=None if r.object == "-" else r.object) for r in records]
                 self.assertEqual(db.execute("SELECT * FROM relations ORDER BY rowid").fetchall(), stored)
                 both = db.execute("SELECT number, other_number, subject, object FROM relation_lookup")
                 self.assertCountEqual(both, [(a, b, r.subject, r.object) for r in stored

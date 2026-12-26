@@ -170,6 +170,16 @@ def supports_pair(part, source, kind, entries):
     return all(e.number == source or e.glyph in part for e in entries)
 
 
+def valid_unlisted(glyph, listed):
+    if glyph in listed:
+        return False
+    if re.fullmatch(r"※\([^)]+\)", glyph):
+        return True
+    return bool(re.fullmatch(r".[\U000E0100-\U000E01EF]?", glyph)
+                and unicodedata.name(glyph[0], "").startswith(
+                    ("CJK UNIFIED IDEOGRAPH-", "CJK COMPATIBILITY IDEOGRAPH-")))
+
+
 def read_relations(rows, path=ROOT / "relations.tsv"):
     index = {r.number: r for r in rows}
     position = {r.number: i for i, r in enumerate(rows)}
@@ -193,19 +203,13 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
             if len(fields) != len(Relation._fields) - 1:
                 raise ValueError(f"{at}: タブ区切りの9列が必要")
             a, ga, kind, b, gb, qualifier, source, section, page = fields
-            # 見出しのない字はBだけに許す。備考にある字または字形説明をそのまま残す。
-            endpoints = [(a, ga)]
-            if b == "-":
-                ideograph = (re.fullmatch(r".[\U000E0100-\U000E01EF]?", gb)
-                             and unicodedata.name(gb[0], "").startswith(
-                                 ("CJK UNIFIED IDEOGRAPH-", "CJK COMPATIBILITY IDEOGRAPH-")))
-                if (kind not in {"別字", "通用", "混用"} or gb in listed
-                        or not (ideograph or re.fullmatch(r"※\([^)]+\)", gb))):
-                    raise ValueError(f"{at}: 見出しのない相手字が不正 {gb}")
-            else:
-                endpoints.append((b, gb))
+            # 順序に意味がある「本字」「俗字」では、Aにも見出しのない字が来る。
+            endpoints = [(a, ga), (b, gb)]
             for number, glyph in endpoints:
-                if number not in index or index[number].glyph != glyph or glyph == "-":
+                if number == "-":
+                    if (a == "-" and kind not in {"本字", "俗字"}) or not valid_unlisted(glyph, listed):
+                        raise ValueError(f"{at}: 見出しのない字が不正 {glyph}")
+                elif number not in index or index[number].glyph != glyph or glyph == "-":
                     raise ValueError(f"{at}: 検字番号と漢字を確認してください {number} {glyph}")
             if a == b or kind not in RELATIONS or qualifier not in QUALIFIERS:
                 raise ValueError(f"{at}: 二字の関係または限定が不正")
@@ -215,7 +219,7 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
                 raise ValueError(f"{at}: 出典の本文ページが範囲外")
             body, _ = split_note(index[source].note)
             prefix = SECTIONS[section]
-            entries = [index[n] for n, _ in endpoints]
+            entries = [index[n] for n, _ in endpoints if n != "-"]
             excerpts = []
             for text in body.split(";"):
                 if not text.startswith(prefix):
@@ -223,7 +227,7 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
                 part = text[len(prefix):]
                 if kind not in part and not (kind == "通用" and "に通じ用いる" in part):
                     continue
-                if b == "-" and gb not in part:
+                if any(n == "-" and glyph not in part for n, glyph in endpoints):
                     continue
                 if not supports_pair(part, source, kind, entries):
                     continue
@@ -237,7 +241,7 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
                     raise ValueError(f"{at}: 通用の向きを確認してください")
             elif b != "-" and kind in {"別字", "通用", "混用"} and position[a] > position[b]:
                 raise ValueError(f"{at}: {kind}の二字は掲載順に指定してください")
-            key = (a, kind, b, gb, source, section)
+            key = (a, ga, kind, b, gb, source, section)
             if key in seen:
                 raise ValueError(f"{at}: 同じ関係と出典が重複")
             seen.add(key)
@@ -276,9 +280,14 @@ def find(rows, key, note=False, *, mode="key", kind=None, group=False):
 
 
 def matches_unlisted(record, key):
-    if record.object != "-" or not key:
+    if not key:
         return False
-    glyph = record.object_glyph
+    if record.subject == "-":
+        glyph = record.subject_glyph
+    elif record.object == "-":
+        glyph = record.object_glyph
+    else:
+        return False
     if glyph.startswith("※("):
         return key == glyph
     code = key.upper()
@@ -323,15 +332,18 @@ def build(rows, directory, relations=None):
                     kind TEXT NOT NULL, note TEXT NOT NULL, page INTEGER NOT NULL
                 );
                 CREATE TABLE relations (
-                    subject TEXT NOT NULL REFERENCES entries(number),
+                    subject TEXT REFERENCES entries(number),
                     subject_glyph TEXT NOT NULL, relation TEXT NOT NULL,
                     object TEXT REFERENCES entries(number),
                     object_glyph TEXT NOT NULL, qualifier TEXT NOT NULL,
                     source_number TEXT NOT NULL REFERENCES entries(number),
-                    section TEXT NOT NULL, page INTEGER NOT NULL, evidence TEXT NOT NULL
+                    section TEXT NOT NULL, page INTEGER NOT NULL, evidence TEXT NOT NULL,
+                    CHECK (subject IS NOT NULL OR object IS NOT NULL)
                 );
+                CREATE INDEX by_subject ON relations(subject);
                 CREATE UNIQUE INDEX by_relation ON relations(
-                    subject, relation, coalesce(object, object_glyph), source_number, section
+                    coalesce(subject, subject_glyph), relation, coalesce(object, object_glyph),
+                    source_number, section
                 );
                 CREATE INDEX by_object ON relations(object);
                 CREATE VIEW relation_lookup AS
@@ -366,7 +378,8 @@ def build(rows, directory, relations=None):
                      r.parent, r.kind, r.note, r.page) for i, r in enumerate(rows, 1)
                 ))
                 con.executemany("INSERT INTO relations VALUES (?,?,?,?,?,?,?,?,?,?)", (
-                    r._replace(object=None) if r.object == "-" else r for r in relations
+                    r._replace(subject=None if r.subject == "-" else r.subject,
+                               object=None if r.object == "-" else r.object) for r in relations
                 ))
         html = Path(temp) / "shinjigen.html"
         template = (ROOT / "util" / "viewer.html.in").read_text(encoding="utf-8")

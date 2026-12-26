@@ -121,8 +121,8 @@ for(const name of new Set(data.map(r=>r[5]))) $("kind").add(new Option(name,name
 const facts=new Map(), partners=new Map();
 for(const [a,ga,kind,b,gb,qualifier,source,section,page,evidence] of relations){
   const directed=kind==="通用" && /に通用|に通じ用いる/.test(evidence);
-  const key=JSON.stringify([a,kind,b,gb,qualifier,directed]);
-  if(!facts.has(key)) facts.set(key,{a,b,gb,kind,qualifier,directed,sources:[]});
+  const key=JSON.stringify([a,ga,kind,b,gb,qualifier,directed]);
+  if(!facts.has(key)) facts.set(key,{a,ga,b,gb,kind,qualifier,directed,sources:[]});
   facts.get(key).sources.push({source,section,page,evidence});
   for(const [n,other,glyph] of [[a,b,gb],[b,a,ga]]){
     if(n==="-") continue;
@@ -254,18 +254,19 @@ function entryLink(n){
 function unlistedLabel(glyph){
   return glyph.startsWith("※(")?glyph:"「"+glyph+"」";
 }
+function matchesEndpoint(n,glyph,sources,q){
+  if(n!=="-") return matches(references.get(n),q,"key","",[]);
+  if(q===glyph) return true;
+  if(glyph.startsWith("※(")) return false;
+  if(q===[...glyph][0]) return true;
+  const code=q.toUpperCase();
+  if(code==="U+"+glyph.codePointAt(0).toString(16).toUpperCase()) return true;
+  return /^MJ[0-9]{6}$/.test(code) && sources.some(s=>s.evidence.includes(glyph+"("+code+")"));
+}
 function relationHits(q,type){
-  return [...facts.values()].filter(f=>{
-    if(type && f.kind!==type) return false;
-    if(matches(references.get(f.a),q,"key","",[])) return true;
-    if(f.b!=="-") return matches(references.get(f.b),q,"key","",[]);
-    if(q===f.gb) return true;
-    if(f.gb.startsWith("※(")) return false;
-    if(q===[...f.gb][0]) return true;
-    const code=q.toUpperCase();
-    if(code==="U+"+f.gb.codePointAt(0).toString(16).toUpperCase()) return true;
-    return /^MJ[0-9]{6}$/.test(code) && f.sources.some(s=>s.evidence.includes(f.gb+"("+code+")"));
-  });
+  return [...facts.values()].filter(f=>
+    (!type || f.kind===type) && (matchesEndpoint(f.a,f.ga,f.sources,q) ||
+                                matchesEndpoint(f.b,f.gb,f.sources,q)));
 }
 function paginate(total,summary,unit){
   if(start>=total) start=0;
@@ -281,29 +282,31 @@ function renderRelations(q,out){
   const count=hits.reduce((sum,f)=>sum+f.sources.length,0);
   const end=paginate(hits.length,"関係 "+hits.length+"件 ／ 出典別 "+count+"件","件目");
   if(!hits.length) part(out,"note","採録した関係に該当するものがありません。「底本の記述」でも検索できます。");
-  for(const {a,b,gb,kind,qualifier,directed,sources} of hits.slice(start,end)){
+  for(const {a,ga,b,gb,kind,qualifier,directed,sources} of hits.slice(start,end)){
     const card=document.createElement("article");
     card.className="fact";
     const title=document.createElement("h2");
     const prefix=["もと","本来","のち"].includes(qualifier)?qualifier:"";
+    const first=a==="-"?unlistedGlyph(ga):entryLink(a);
     const second=b==="-"?unlistedGlyph(gb):entryLink(b);
     if(kind==="俗字" || kind==="本字"){
-      title.append(entryLink(a),"は"+prefix,second,"の"+kind);
+      title.append(first,"は"+prefix,second,"の"+kind);
     }else if(directed){
-      title.append(entryLink(a),"は"+prefix,second,"に通用する");
+      title.append(first,"は"+prefix,second,"に通用する");
     }else{
       const phrase={別字:"別字",通用:"通用する",混用:"混用される"}[kind];
       if(qualifier==="説文では") title.append("『説文』では、");
-      title.append(entryLink(a),"と",second,"は"+prefix+phrase);
+      title.append(first,"と",second,"は"+prefix+phrase);
     }
     card.append(title);
     if(qualifier!=="-" && !prefix && qualifier!=="説文では"){
       part(card,"detail",qualifier);
     }
-    if(b==="-"){
-      const mj=sources[0].evidence.split(gb+"(")[1]?.match(/^MJ[0-9]{6}(?=\))/)?.[0];
-      const label=unlistedLabel(gb)+(mj?"（"+mj+"）":"");
-      part(card,"detail",gb.startsWith("※(")?
+    if(a==="-" || b==="-"){
+      const glyph=a==="-"?ga:gb;
+      const mj=sources[0].evidence.split(glyph+"(")[1]?.match(/^MJ[0-9]{6}(?=\))/)?.[0];
+      const label=unlistedLabel(glyph)+(mj?"（"+mj+"）":"");
+      part(card,"detail",glyph.startsWith("※(")?
         "相手字は備考の字形説明で示しています。":label+"には独立した検字番号がありません。");
     }
     for(const {source,section,page,evidence} of sources){
