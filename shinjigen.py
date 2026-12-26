@@ -120,7 +120,7 @@ def split_note(note):
 
 
 VARIANT_TERMS = {"別体", "異体", "異形"}
-DIRECTED_FORMS = {"俗字", "本字", "原字", "略字", "古字", "正字", "誤字"} | VARIANT_TERMS
+DIRECTED_FORMS = {"俗字", "本字", "原字", "略字", "古字", "正字", "誤字", "原形", "古い字形"} | VARIANT_TERMS
 RELATIONS = {"別字", "通用", "混用"} | DIRECTED_FORMS
 SECTIONS = {
     "なりたち": "なりたち：", "意味": "意味：", "参考": "（参考）",
@@ -129,6 +129,9 @@ SECTIONS = {
 # 限定は原則として備考の語句を使う。離れた箇所をまとめた場合は両方を照合する。
 QUALIFIERS = {
     "-": (), "もと": ("もと",), "本来": ("本来",), "のち": ("のち",),
+    "くずれて卞の字形となった": ("がくずれて卞の字形となった",),
+    "もと、古い字形の一つ": ("もと、", "古い字形の一つ"),
+    "もと、古い字形と同じだった": ("もと、", "古い字形と同じだった"),
     "古くは、正字形とされたが、むしろ𠕁・冊・册と書くべきもの": (
         "古くは", "正字形とされたが、むしろ𠕁・冊・册と書くべきもの"),
     "もと、正字形とした": ("もと、", "を正字形とした"),
@@ -216,6 +219,35 @@ class Relation(NamedTuple):
     section: str
     page: int
     evidence: str
+
+
+def supports_genkei(part, source, a, ga, b, gb, qualifier):
+    body = re.sub(r"\(MJ[0-9]{6}\)", "", part)
+    if qualifier != ("一説に" if "一説に" in body else "-"):
+        return False
+    # 「匕」では、底本の説明そのものを角括弧で囲んで字形の代わりに使う。
+    if b == source and ga.startswith("［"):
+        return f"原形は{ga[1:-1]}で" in body
+    if b == source and ga + "が原形" in body:
+        return True
+    if a == source and f"{ga}は一説に、{gb}の原形" in body:
+        return True
+    # 「延」の意符は㢟で、その原形が𢓊。「延」自体の原形ではない。
+    if f"{gb}（原形は{ga}。" in body:
+        return True
+    # 「翊・翌の原形」のように相手を列挙した場合。単なる「原形参照」は除く。
+    for names in re.findall(re.escape(ga) + r"（([^（）]+?)の原形[。）]", body):
+        if gb in names.split("・"):
+            return True
+    return False
+
+
+def supports_old_form(part, source, a, ga, gb, qualifier):
+    if qualifier == "くずれて卞の字形となった":
+        return ga.startswith("［") and f"{gb}の古い字形{ga}がくずれて" in part
+    # 「臾」のように誤って同じ字形とした例や、図の補足だけの例は含めない。
+    return (a == source and qualifier in {"もと、古い字形の一つ", "もと、古い字形と同じだった"}
+            and part.startswith(qualifier.replace("古い字形", gb + "の古い字形")))
 
 
 def supports_seiji(part, source, a, ga, b, qualifier, index):
@@ -465,7 +497,7 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
                         raise ValueError(f"{at}: 見出しのない字が不正 {glyph}")
                 elif number not in index or index[number].glyph != glyph or glyph == "-":
                     raise ValueError(f"{at}: 検字番号と漢字を確認してください {number} {glyph}")
-            both_unlisted = a == b == "-" and kind == "原字" and ga != gb
+            both_unlisted = a == b == "-" and kind in {"原字", "原形"} and ga != gb
             if (a == b and not both_unlisted) or kind not in RELATIONS or qualifier not in QUALIFIERS:
                 raise ValueError(f"{at}: 二字の関係または限定が不正")
             if source not in index or section not in SECTIONS:
@@ -486,9 +518,15 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
                 part = text[len(prefix):]
                 if kind not in part and not (kind == "通用" and "に通じ用いる" in part):
                     continue
-                if any(n == "-" and glyph not in part for n, glyph in endpoints):
+                if kind == "原形":
+                    if not supports_genkei(part, source, a, ga, b, gb, qualifier):
+                        continue
+                elif any(n == "-" and glyph not in part for n, glyph in endpoints):
                     continue
-                if kind == "正字":
+                elif kind == "古い字形":
+                    if not supports_old_form(part, source, a, ga, gb, qualifier):
+                        continue
+                elif kind == "正字":
                     if not supports_seiji(part, source, a, ga, b, qualifier, index):
                         continue
                 elif kind == "誤字":
@@ -567,7 +605,9 @@ def matches_unlisted(glyph, evidence, key):
         return key == glyph
     code = key.upper()
     if re.fullmatch("MJ[0-9]{6}", code):
-        return any(f"{glyph}({code}{end}" in evidence for end in (")", " "))
+        # HTMLと同じく、先に示した字形を使う。「流」の二つ目の㐬は変化後の形。
+        match = re.search(re.escape(glyph) + r"\((MJ[0-9]{6})[ )]", evidence)
+        return match is not None and match[1] == code
     return key in (glyph, glyph[0]) or code == f"U+{ord(glyph[0]):04X}"
 
 
@@ -618,7 +658,7 @@ def build(rows, directory, relations=None):
                     source_number TEXT NOT NULL REFERENCES entries(number),
                     section TEXT NOT NULL, page INTEGER NOT NULL, evidence TEXT NOT NULL,
                     CHECK (subject IS NOT NULL OR object IS NOT NULL
-                           OR (relation = '原字' AND subject_glyph <> object_glyph))
+                           OR (relation IN ('原字', '原形') AND subject_glyph <> object_glyph))
                 );
                 CREATE INDEX by_subject ON relations(subject);
                 CREATE UNIQUE INDEX by_relation ON relations(

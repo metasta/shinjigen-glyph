@@ -92,6 +92,7 @@ nav.single button{display:none}
 <button data-mode="relation" data-value="窗" data-type="別体">「窗」の別体</button>
 <button data-mode="relation" data-value="賢">「賢」の原字と古字</button>
 <button data-mode="relation" data-value="𠤕">「𠤕」と「疑」「矣」</button>
+<button data-mode="relation" data-value="磬">「磬」の原字と原形</button>
 <button data-mode="related" data-value="兔">関連字「兔」</button>
 <button data-mode="comment" data-value="？">疑問符のある註</button>
 <button data-mode="key" data-value="--------">MJ未記載</button>
@@ -350,6 +351,13 @@ function renderRelations(q,out){
         detail="";
       }
       title.append(first,"は"+prefix,second,"の原字"+(meaning?.[2]?"とされている":""));
+    }else if(kind==="古い字形"){
+      if(detail.startsWith("古い字形")){
+        title.append(first,"は"+prefix,second,"の"+detail);
+        detail="";
+      }else{
+        title.append(first,"は",second,"の古い字形");
+      }
     }else if(kind==="正字"){
       if(detail.startsWith("正字形とされたが")){
         title.append(first,"は"+prefix,second,"の正字形とされた");
@@ -363,7 +371,7 @@ function renderRelations(q,out){
       }else{
         title.append(first,"は"+prefix,second,"の正字");
       }
-    }else if(["俗字","本字","古字","異形","誤字"].includes(kind)){
+    }else if(["俗字","本字","古字","異形","誤字","原形"].includes(kind)){
       if(kind==="俗字" && detail.startsWith("俗字として")){
         title.append(first,"は",second,"の"+detail);
         detail="";
