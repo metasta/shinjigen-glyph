@@ -234,9 +234,13 @@ class Relation(NamedTuple):
 
 
 def supports_kawari(body, source, a, ga, gb, qualifier):
-    # 「兟」の別説と「利」の刂に添えた「＝刀」。
+    # 「兟」「轡」「虜」の別説と、「武」などの別説に先立つ説明を分ける。
+    main, _, alternative = body.partition("一説に、")
     if qualifier == "一説に":
-        return a == source and f"一説に、{gb}の変わった形という" in body
+        return ((a == source and alternative.startswith(f"{gb}の変わった形という"))
+                or alternative.startswith(f"{gb}の変わった形の{ga}）")
+                or f"{gb}（{ga}は変わった形）" in alternative)
+    body = main
     if qualifier == "＝刀":
         return f"{gb}（{ga}＝刀は変わった形" in body
     # 「款」「畜」「矩」では、元の形が二通りあることを両方の行に残す。
@@ -262,13 +266,17 @@ def supports_kawari(body, source, a, ga, gb, qualifier):
     # B（Aはその変わった形）。途中の説明は同じ括弧内に限る。
     # 「孰」の二組を混同せず、「咅」では中間の形を次の変化の起点にする。
     modifier = "" if qualifier == "-" else qualifier
-    ending = "は(?:その)?" + modifier + "変わった形"
+    ending = "は、?(?:その)?" + modifier + "変わった形"
+    # 「觱」「豋」では「その」が最初の「もと、…と書いた」を受ける。
+    if a == source and body.startswith(f"もと、{gb}と書いた。"):
+        return f"{ga}はその{modifier}変わった形。" in body
     # 「復」など、図と変化後の形を同じ括弧の中に並べる例。
-    separator = r"（(?:[^（）。]*[。、]|［中略］)?"
+    separator = r"（(?:[^（）。]*[。、]|［中略］(?:。彫刻刀の原字。)?)?"
     if gb.startswith("［"):
         separator = "(?:" + separator + "|。)"
     # 「敷」の「旉」二形や「盍」の「太・去」は一つずつ照合する。
-    pattern = re.escape(gb) + separator + r"([^（）。、]+?)" + ending
+    # 「肄」「肆」「袁」で元の字に添えた紙面との相違を読み飛ばす。
+    pattern = re.escape(gb) + r"(?:［紙面では[^］]+］)?" + separator + r"([^（）。、]+?)" + ending
     return any(ga in names.split("・") for names in re.findall(pattern, body))
 
 
@@ -587,8 +595,8 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
             if source not in index or section not in SECTIONS:
                 raise ValueError(f"{at}: 出典の検字番号または欄が不正")
             first_page = index[source].page
-            if section == "部首解説" and source in {"4717", "5196"}:
-                # 「爿」「白」の部首解説は見出しの前のページにある。
+            if section == "部首解説" and source in {"4717", "5196", "7954"}:
+                # 「爿」「白」「走」の部首解説は見出しの前のページから始まる。
                 first_page -= 1
             if not page.isdecimal() or not first_page <= int(page) <= last_page[source]:
                 raise ValueError(f"{at}: 出典の本文ページが範囲外")
@@ -607,6 +615,12 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
                         continue
                 elif any(n == "-" and glyph not in part for n, glyph in endpoints):
                     continue
+                elif kind == "変わった形" and source == "7474":
+                    # 「要」の新字の欄に記した変化後の形は、旧字のMJ文字図形名で照合する。
+                    if (qualifier != "-" or a == "-" or index[a].parent != source or index[a].kind != "旧字"
+                            or not part.startswith(f"もと、{gb}と書いた。")
+                            or f"({index[a].mj})は変わった形。" not in part):
+                        continue
                 elif kind == "変わった形" and ga == gb:
                     # 「磨」の新旧の麻は同じ文字。MJ文字図形名を除く前に向きを確かめる。
                     if qualifier != "-" or f"{gb}({index[b].mj})（{ga}({index[a].mj})は変わった形" not in part:

@@ -91,11 +91,12 @@ nav.single button{display:none}
 <button data-mode="relation" data-value="厂">略字「厂」が表す四字</button>
 <button data-mode="relation" data-value="窗" data-type="別体">「窗」の別体</button>
 <button data-mode="relation" data-value="賢">「賢」の原字と古字</button>
-<button data-mode="relation" data-value="𠤕">「𠤕」と「疑」「矣」</button>
+<button data-mode="relation" data-value="𠤕">「𠤕」と「疑」「矣」「肄」</button>
 <button data-mode="relation" data-value="磬">「磬」の原字と原形</button>
 <button data-mode="relation" data-value="与［下の横画が右の縦画を突き抜けない形］">「與」から「与」へ</button>
 <button data-mode="relation" data-value="⿱文丨">「不」から「立」へ</button>
 <button data-mode="relation" data-value="旉" data-type="変わった形">「敷」の二つの「旉」</button>
+<button data-mode="relation" data-value="网" data-type="変わった形">「网」が変わった三つの形</button>
 <button data-mode="relation" data-value="㐬">「流」の二つの「㐬」</button>
 <button data-mode="related" data-value="兔">関連字「兔」</button>
 <button data-mode="comment" data-value="？">疑問符のある註</button>
@@ -375,7 +376,10 @@ function renderRelations(q,out){
         title.append(first,"は",second,"が変わった形とする説");
         detail="元の字には「"+left+"」と「"+right+"」の二つの候補があります。";
       }else{
-        title.append(first,alias+"は"+origin,second,"が"+modifier+"変わった形");
+        // 「肄」「肆」など、検索に使う字と紙面の形が違う場合は見出しにも示す。
+        const note=sources[0].evidence.match(/［(紙面では[^］]+)］/);
+        const shape=note && sources.every(s=>s.evidence.includes(note[0]))?"（"+note[1]+"）":"";
+        title.append(first,alias+"は"+origin,second,shape+"が"+modifier+"変わった形");
         detail="";
       }
     }else if(kind==="変形"){
