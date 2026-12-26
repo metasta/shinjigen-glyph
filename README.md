@@ -57,9 +57,9 @@ python3 shinjigen.py find --comment '「月」 二本とも 離れている' --k
 
 ## 二字の関係を引く
 
-HTMLの検索例で「字形間の関係」を選ぶと、695件の関係を30件ずつ読めます。二字のどちらからでも検索でき、別字・通用・混用・俗字・本字・原字・略字で絞り込めます。見出しや出典にある下線付きの番号と字を選ぶと、親字と異体字の表示に移ります。通常の検索結果からも「〜との関係を見る」で出典を読めます。
+HTMLの検索例で「字形間の関係」を選ぶと、736件の関係を30件ずつ読めます。二字のどちらからでも検索でき、下表の9種類で絞り込めます。見出しや出典にある下線付きの番号と字を選ぶと、親字と異体字の表示に移ります。通常の検索結果からも「〜との関係を見る」で出典を読めます。
 
-たとえば「汩」と「汨」は、もとは別字で、混用されているとあります。「汩」「汨」のどちらで検索しても、「もと別字」と「混用」の両方が見つかります。各関係について559ページと563ページの説明を読み比べられます。
+たとえば「汩」と「汨」は、もとは別字で、混用されているとあります。「汩」「汨」のどちらで検索しても、「もと別字」と「混用」の両方が見つかります。どちらの関係も559ページと563ページの説明を読み比べられます。「汨」からはさらに、意味欄の「㵋の異体字」という説明も引けます。
 
 「通用」では「AはBに通用する」と「AとBは通用する」を区別しています。たとえば「九」から引いても「玖は九に通用する」と表示します。この説明は「玖」の語義②に限られます。
 
@@ -74,7 +74,13 @@ HTMLの検索例で「字形間の関係」を選ぶと、695件の関係を30�
 | [俗字](REVIEW.md#俗字の全件調査) | 67 | 69 |
 | [原字](REVIEW.md#原字の全件調査) | 308 | 311 |
 | [略字](REVIEW.md#略字の全件調査) | 35 | 35 |
-| 合計 | 695 | 766 |
+| [別体](REVIEW.md#別体と異体の全件調査) | 23 | 23 |
+| [異体](REVIEW.md#別体と異体の全件調査) | 18 | 18 |
+| 合計 | 736 | 807 |
+
+「別体」と「異体」は、底本で同義語として挙げられています。本文の用語を調べられるよう、「別体字」は「別体」、「異体字」は「異体」に含めて別々に記録しました。
+
+検索例の「『窗』の別体」を選ぶと、5699「牕」と5701「窻」が見つかります。どちらも本文では「窗」の別体字ですが、見出しの種別は「牕」が別体、「窻」が俗字です。
 
 「原字」に絞って「漆」を引くと、「うるし」の意では「桼」が「漆」の原字だと分かります。604ページの説明には、「漆」はもと川の名を表したとあります。字の対応が分からない例も含めて探すには、「底本の記述」で「原字」を検索してください。
 
@@ -98,6 +104,9 @@ python3 shinjigen.py relations --type 原字 漆
 python3 shinjigen.py relations --type 原字 膱
 python3 shinjigen.py relations --type 略字 厂
 python3 shinjigen.py relations --type 略字 働
+python3 shinjigen.py relations --type 別体 窗
+python3 shinjigen.py relations --type 異体 汨
+python3 shinjigen.py find --source '別体 異体'
 python3 shinjigen.py find --source 略字
 python3 shinjigen.py find --source 原字
 python3 shinjigen.py find --source 俗字による
@@ -164,7 +173,7 @@ ORDER BY position;
 
 ### SQLiteで二字の関係を調べる
 
-`relations` テーブルは出典別の766行です。`relation_lookup` ビューでは、二字のどちらの検字番号でも `number` に指定でき、相手の番号を `other_number` から取得できます。次の例では380「僊」から137「仙」を引きます。検索の向きによらず、`subject_glyph` は「仙」、`object_glyph` は「僊」のままです。「仙」はもと「僊」の俗字と読めます。
+`relations` テーブルは出典別の807行です。`relation_lookup` ビューでは、二字のどちらの検字番号でも `number` に指定でき、相手の番号を `other_number` から取得できます。次の例では380「僊」から137「仙」を引きます。検索の向きによらず、`subject_glyph` は「仙」、`object_glyph` は「僊」のままです。「仙」はもと「僊」の俗字と読めます。
 
 ```sql
 SELECT other_number, subject_glyph, qualifier, relation, object_glyph,
@@ -191,6 +200,18 @@ WHERE relation = '原字' AND glyph = '膱';
 ```
 
 ビューには一つの出典行が二字の側から1回ずつ現れます。出典数の集計には `relations` を使ってください。
+
+本文の「別体」と「異体」をまとめて調べるには、次のSQLを使います。見出しの種別を左右に添えています。独立した見出しがない字も結果に残すため、`LEFT JOIN` を使います。
+
+```sql
+SELECT r.subject_glyph, a.kind AS subject_kind, r.relation,
+       r.object_glyph, b.kind AS object_kind, r.qualifier, r.source_number, r.page
+FROM relations AS r
+LEFT JOIN entries AS a ON a.number = r.subject
+LEFT JOIN entries AS b ON b.number = r.object
+WHERE r.relation IN ('別体', '異体')
+ORDER BY r.page, r.source_number, r.subject_glyph;
+```
 
 「AはBに通用する」と説明されている15件を調べるには、出典の言い回しで絞ります。「亘」の「桓に通じ用いる」も含みます。
 
