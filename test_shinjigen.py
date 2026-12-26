@@ -327,6 +327,20 @@ class DatabaseTest(unittest.TestCase):
             self.assertEqual([r.page for r in records if r.source_number == n], [page])
             self.assertEqual(self.index[n].page + 1, page)
 
+    def test_distinct_character_coverage(self):
+        entries = {r.number for r in self.rows if "別字" in sj.split_note(r.note)[0]}
+        records = [r for r in sj.read_relations(self.rows) if r.relation == "別字"]
+        # 部品、同形の「欠」、相手字の明記がない例などは校訂記録に残す。
+        excluded = {"396", "556", "1016", "3236", "8201"}
+        self.assertEqual(len(entries), 224)
+        self.assertEqual({r.source_number for r in records}, entries - excluded)
+        self.assertEqual(len(records), 245)
+        self.assertEqual(len({r[:6] for r in records}), 181)
+        for source, number in [("3386", "5359'"), ("6078", "6100"), ("7034", "5881")]:
+            matches = [r for r in records if r.source_number == source]
+            self.assertEqual(len(matches), 1)
+            self.assertIn(number, (matches[0].subject, matches[0].object))
+
     def test_unlisted_characters(self):
         records = sj.read_relations(self.rows)
         unlisted = [r for r in records if r.object == "-"]
