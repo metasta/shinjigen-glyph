@@ -997,7 +997,9 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual([(r.object, r.subject, r.source_number) for r in search("又")],
                          [("897", "1878", "1878"), ("897", "1878", "1888"), ("898", "16", "6276")])
         self.assertEqual(search("MJ007986"), search("丑"))
-        self.assertEqual([r.object for r in search("鼻")], ["9875"])
+        self.assertEqual([(r.object, r.source_number) for r in search("鼻")], [("9876", "1185")])
+        self.assertEqual(search("MJ030041"), search("鼻"))
+        self.assertEqual(search("MJ030042"), [])
         self.assertEqual([r.subject for r in search("奔")], ["1573"])
         self.assertEqual([r.subject for r in search("羽")], ["6295"])
         self.assertEqual(search("MJ000944"), search("㠯󠄂"))
