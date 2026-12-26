@@ -428,11 +428,11 @@ class DatabaseTest(unittest.TestCase):
 
     def test_zokuji_coverage(self):
         notes = {r.number: sj.split_note(r.note)[0] for r in self.rows if "俗字" in sj.split_note(r.note)[0]}
-        self.assertEqual(len(notes), 211)
+        self.assertEqual(len(notes), 212)
         # 「窓」の同じ一文は5697だけを出典にする。
         adoption = {n for n, text in notes.items() if "俗字による" in text} - {"5697", "5701"}
         self.assertEqual(len(adoption), 136)
-        excluded = adoption | {"1318", "1871", "2939", "3948", "4000", "5421", "5701", "6171", "8121"}
+        excluded = adoption | {"615", "1318", "1871", "2939", "3948", "4000", "5421", "5701", "6171", "8121"}
         records = [r for r in sj.read_relations(self.rows) if r.relation == "俗字"]
         self.assertEqual({r.source_number for r in records}, set(notes) - excluded)
         self.assertEqual(len(records), 69)
