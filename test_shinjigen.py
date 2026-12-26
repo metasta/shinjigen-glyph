@@ -3,6 +3,7 @@ import json
 import re
 import sqlite3
 import unittest
+from collections import Counter, defaultdict
 from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -53,12 +54,52 @@ class DatabaseTest(unittest.TestCase):
         )
 
     def test_old_form_labels(self):
-        # （A）（B）などの区別を記す備考では、冒頭の字は新字を指す。
+        # 新字自身にも記号が付く。「体」はB、「體」はAで、掲載順とは限らない。
+        labels = defaultdict(list)
         for r in self.rows:
-            glyph, sep, _ = r.note.partition("の旧字(")
-            if sep:
-                self.assertEqual(glyph, self.index[r.parent].glyph, r.number)
+            if "の旧字(" not in r.note:
+                continue
+            match = re.match(r"^(.+?)の旧字\(([A-D])\);", r.note)
+            self.assertIsNotNone(match, r.number)
+            self.assertEqual(match[1], self.index[r.parent].glyph, r.number)
+            self.assertIn(r.kind, ("新字", "旧字"), r.number)
+            labels[r.parent].append(match[2])
+            for label in re.findall(r"なりたち：（([A-D])）", r.note):
+                self.assertEqual(label, match[2], r.number)
+        sizes = Counter(r.parent for r in self.rows if r.kind in ("新字", "旧字"))
+        for parent, group in labels.items():
+            self.assertEqual(sorted(group), list("ABCD"[:sizes[parent]]), parent)
+        for r in self.rows:
+            for label in re.findall(r"\(([A-D])\)(?:の①)?に同じ", r.note):
+                self.assertIn(label, labels[r.parent], r.number)
         self.assertTrue(self.index["4235"].note.startswith("浜の旧字(A);"))
+
+    def test_note_references(self):
+        # 7478'「覆」など。MJ021367「舛」のようなMJ番号は除く。
+        ref = re.compile(r"(?<![0-9A-Za-z-])([1-9][0-9]*'?)「([^」]+)」")
+        for r in self.rows:
+            for number, glyph in ref.findall(r.note):
+                self.assertEqual(self.index[number].glyph, glyph, r.number)
+            for number, mj in re.findall(r"新字([0-9]+'?)(?:「[^」]+」)?（(MJ[0-9]+)）", r.note):
+                self.assertEqual((number, mj), (r.parent, self.index[r.parent].mj), r.number)
+        # 「衿」の註では本字の番号だけが括弧内にある。
+        variant = self.index["7451"]
+        self.assertEqual((variant.parent, variant.kind), ("7450", "本字"))
+        self.assertIn(f"「{variant.glyph}」は{variant.page}ページで7450「襟」の本字（7451）",
+                      self.index["7341"].note)
+        self.assertIn("→" + self.index["9170"].glyph, self.index["8908"].note)
+
+    def test_note_format(self):
+        for r in self.rows:
+            if not r.note:
+                continue
+            self.assertNotRegex(r.note, r"国　|↓|※（|；", r.number)
+            for part in r.note.split(";"):
+                self.assertTrue(part, r.number)
+                if part.startswith("熟語："):
+                    title = re.match(r"熟語：【([^】]+)】", part)
+                    self.assertIsNotNone(title, r.number)
+                    self.assertIn(r.glyph, title[1], r.number)
 
     def test_note_mj_references(self):
         for r in self.rows:
