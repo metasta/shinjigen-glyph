@@ -128,11 +128,14 @@ SECTIONS = {
     "なりたち": "なりたち：", "意味": "意味：", "参考": "（参考）",
     "部首解説": "部首解説：", "熟語": "熟語：", "国": "国：",
 }
+KAWARI_ALTERNATIVES = ("祟、または奈", "幺、または𢆶", "大または夫")
+
 # 限定は原則として備考の語句を使う。離れた箇所をまとめた場合は両方を照合する。
 QUALIFIERS = {
     "-": (), "もと": ("もと",), "本来": ("本来",), "のち": ("のち",),
     "誤り": ("誤り変わった形",), "さらに": ("さらに変わった形",), "＝刀": ("＝刀は変わった形",),
-    "え木": ("え木（＝十。",), "祟、または奈": ("祟、または奈",),
+    "え木": ("え木（＝十。",),
+    **{phrase: (phrase,) for phrase in KAWARI_ALTERNATIVES},
     "古い形の誤写": ("の古い形を", "くずれた字形によって誤写"),
     "もとの字形": ("がもとの字形",), "熟語「騈鄰」": ("【騈鄰】",),
     "変形したものという": ("の変形したものという",), "にくづき": ("（にくづき）",),
@@ -236,14 +239,17 @@ def supports_kawari(body, source, a, ga, gb, qualifier):
         return a == source and f"一説に、{gb}の変わった形という" in body
     if qualifier == "＝刀":
         return f"{gb}（{ga}＝刀は変わった形" in body
-    # 「款」の元の形には二つの候補がある。直前の「奈」だけを確定扱いしない。
-    if "祟、または奈（" in body:
-        return (qualifier == "祟、または奈" and gb in {"祟", "奈"}
-                and f"{qualifier}（{ga}は変わった形）" in body)
+    # 「款」「畜」「矩」では、元の形が二通りあることを両方の行に残す。
+    for candidates in KAWARI_ALTERNATIVES:
+        if candidates + "（" in body:
+            return (qualifier == candidates and gb in re.split("、?または", candidates)
+                    and f"{candidates}（{ga}は変わった形" in body)
     if qualifier == "え木":
         return ga in {"甲", "𠂇"} and f"え木（＝{gb}。甲・𠂇は変わった形）" in body
     if qualifier not in {"-", "誤り", "さらに"}:
         return False
+    if qualifier == "誤り" and f"{ga}（{gb}の誤り変わった形" in body:
+        return True
     if qualifier == "-":
         # 「殺」では括弧の前の図が変化後の形。括弧内の二つ目の図が㣇に当たる。
         if re.search(re.escape(ga) + r"（＝［[^］]+］。［[^］]+］＝" + re.escape(gb) + "の変わった形）", body):
@@ -258,10 +264,11 @@ def supports_kawari(body, source, a, ga, gb, qualifier):
     modifier = "" if qualifier == "-" else qualifier
     ending = "は(?:その)?" + modifier + "変わった形"
     # 「復」など、図と変化後の形を同じ括弧の中に並べる例。
-    if gb.startswith("［") and re.search(re.escape(gb + "。" + ga) + ending, body):
-        return True
-    # 「敷」の「旉」二形など、中黒で列挙された形は一つずつ照合する。
-    pattern = re.escape(gb) + r"（(?:[^（）。]*[。、]|［中略］)?([^（）。、]+?)" + ending
+    separator = r"（(?:[^（）。]*[。、]|［中略］)?"
+    if gb.startswith("［"):
+        separator = "(?:" + separator + "|。)"
+    # 「敷」の「旉」二形や「盍」の「太・去」は一つずつ照合する。
+    pattern = re.escape(gb) + separator + r"([^（）。、]+?)" + ending
     return any(ga in names.split("・") for names in re.findall(pattern, body))
 
 
@@ -600,6 +607,10 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
                         continue
                 elif any(n == "-" and glyph not in part for n, glyph in endpoints):
                     continue
+                elif kind == "変わった形" and ga == gb:
+                    # 「磨」の新旧の麻は同じ文字。MJ文字図形名を除く前に向きを確かめる。
+                    if qualifier != "-" or f"{gb}({index[b].mj})（{ga}({index[a].mj})は変わった形" not in part:
+                        continue
                 elif kind in CHANGE_TERMS:
                     if not supports_change(part, source, a, ga, kind, b, gb, qualifier):
                         continue
