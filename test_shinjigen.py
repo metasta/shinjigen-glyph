@@ -301,6 +301,23 @@ class DatabaseTest(unittest.TestCase):
                          {(kind, q, p) for kind, q in [("別字", "もと"), ("混用", "-")]
                           for p in [559, 563]})
 
+    def test_relation_search(self):
+        records = sj.read_relations(self.rows)
+
+        def search(key, relation=None):
+            return sj.find_relations(self.rows, records, key, relation)
+
+        self.assertEqual(search("仙"), search("僊"))
+        self.assertEqual(search("汩"), search("汨"))
+        self.assertEqual(len(search("汨", "混用")), 2)
+        self.assertEqual(search("仙", "本字"), [])
+        self.assertEqual(search("弁"), [])
+        self.assertEqual(search("辨"), search("辧"))
+        self.assertEqual(search("MJ025738"), search("2245"))
+        self.assertEqual(search("芸"), search("u+82b8"))
+        self.assertEqual([r.source_number for r in search("芸")], ["6697", "6707"])
+        self.assertEqual(search("99999"), [])
+
     def test_invalid_relations(self):
         header = "\t".join(sj.Relation._fields[:-1]) + "\n"
         def line(fields):
@@ -340,6 +357,11 @@ class DatabaseTest(unittest.TestCase):
                 reader = csv.reader(f, delimiter="\t")
                 self.assertEqual(next(reader), list(sj.Entry._fields))
                 self.assertEqual(list(reader), [list(map(str, r)) for r in self.rows])
+            records = sj.read_relations(self.rows)
+            with (directory / "shinjigen.relations.tsv").open(encoding="utf-8", newline="") as f:
+                reader = csv.reader(f, delimiter="\t")
+                self.assertEqual(next(reader), list(sj.Relation._fields))
+                self.assertEqual(list(reader), [list(map(str, r)) for r in records])
             with closing(sqlite3.connect(directory / "shinjigen.sqlite3")) as db:
                 self.assertEqual(db.execute("PRAGMA integrity_check").fetchone(), ("ok",))
                 self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
@@ -350,6 +372,10 @@ class DatabaseTest(unittest.TestCase):
                 """).fetchall()
                 self.assertEqual(data, self.rows)
                 self.assertEqual(db.execute("SELECT count(*) FROM variants").fetchone(), (2749,))
+                self.assertEqual(db.execute("SELECT * FROM relations ORDER BY rowid").fetchall(), records)
+                both = db.execute("SELECT number, other_number, subject, object FROM relation_lookup")
+                self.assertCountEqual(both, [(a, b, r.subject, r.object) for r in records
+                                             for a, b in [(r.subject, r.object), (r.object, r.subject)]])
                 parts = db.execute("SELECT number, source, comment FROM notes ORDER BY position")
                 self.assertEqual(parts.fetchall(), [(r.number, *sj.split_note(r.note))
                                                     for r in self.rows if r.note])

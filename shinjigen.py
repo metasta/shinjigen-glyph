@@ -216,16 +216,28 @@ def find(rows, key, note=False, *, mode="key", kind=None, group=False):
     return [r for r in rows if r.parent in parents]
 
 
-def write_tsv(rows, stream):
+def find_relations(rows, relations, key=None, relation=None):
+    # 親字の組には広げず、指定した字形に直接関わる出典だけを返す。
+    numbers = {r.number for r in rows if key is None or matches(r, key, "key", ())}
+    return [r for r in relations if (relation is None or r.relation == relation)
+            and (r.subject in numbers or r.object in numbers)]
+
+
+def write_tsv(rows, stream, columns=Entry._fields):
     writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
-    writer.writerow(Entry._fields)
+    writer.writerow(columns)
     writer.writerows(rows)
 
 
-def build(rows, directory):
+def build(rows, directory, relations=None):
+    if relations is None:
+        relations = read_relations(rows)
     directory.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=directory) as temp:
         tsv = Path(temp) / "shinjigen.tsv"
+        links = Path(temp) / "shinjigen.relations.tsv"
+        with links.open("w", encoding="utf-8", newline="") as f:
+            write_tsv(relations, f, Relation._fields)
         db = Path(temp) / "shinjigen.sqlite3"
         with tsv.open("w", encoding="utf-8", newline="") as f:
             write_tsv(rows, f)
@@ -239,6 +251,20 @@ def build(rows, directory):
                     parent TEXT NOT NULL REFERENCES entries(number),
                     kind TEXT NOT NULL, note TEXT NOT NULL, page INTEGER NOT NULL
                 );
+                CREATE TABLE relations (
+                    subject TEXT NOT NULL REFERENCES entries(number),
+                    subject_glyph TEXT NOT NULL, relation TEXT NOT NULL,
+                    object TEXT NOT NULL REFERENCES entries(number),
+                    object_glyph TEXT NOT NULL, qualifier TEXT NOT NULL,
+                    source_number TEXT NOT NULL REFERENCES entries(number),
+                    section TEXT NOT NULL, page INTEGER NOT NULL, evidence TEXT NOT NULL,
+                    PRIMARY KEY (subject, relation, object, source_number, section)
+                );
+                CREATE INDEX by_object ON relations(object);
+                CREATE VIEW relation_lookup AS
+                    SELECT subject AS number, object AS other_number, relations.* FROM relations
+                    UNION ALL
+                    SELECT object AS number, subject AS other_number, relations.* FROM relations;
                 CREATE INDEX by_parent ON entries(parent);
                 CREATE INDEX by_ucs ON entries(ucs);
                 CREATE INDEX by_glyph ON entries(glyph);
@@ -264,11 +290,12 @@ def build(rows, directory):
                      None if r.ucs == "-" else r.ucs, None if r.glyph == "-" else r.glyph,
                      r.parent, r.kind, r.note, r.page) for i, r in enumerate(rows, 1)
                 ))
+                con.executemany("INSERT INTO relations VALUES (?,?,?,?,?,?,?,?,?,?)", relations)
         html = Path(temp) / "shinjigen.html"
         template = (ROOT / "util" / "viewer.html.in").read_text(encoding="utf-8")
         data = json.dumps(rows, ensure_ascii=False).replace("<", r"\u003c")
         html.write_text(template.replace("/*ENTRIES*/[]", data), encoding="utf-8")
-        for path in (tsv, db, html):
+        for path in (tsv, links, db, html):
             path.replace(directory / path.name)
 
 
@@ -293,6 +320,9 @@ def main():
     query.set_defaults(mode="key")
     query.add_argument("--kind", choices=sorted(KINDS), help="一致する行を種別で絞り込む")
     query.add_argument("--group", action="store_true", help="同じ親字の行も表示（漢字・番号では常に表示）")
+    links = commands.add_parser("relations", help="二字のどちらからでも関係と出典を検索（試験）")
+    links.add_argument("key", nargs="?", help="漢字・検字番号・MJ文字図形名・UCS。省略で全件")
+    links.add_argument("--type", choices=sorted(RELATIONS), help="関係の種類で絞り込む")
     args = parser.parse_args()
     try:
         rows = load()
@@ -303,8 +333,12 @@ def main():
             write_tsv(hits, sys.stdout)
             return 0 if hits else 1
         relations = read_relations(rows)
+        if args.command == "relations":
+            hits = find_relations(rows, relations, args.key, args.type)
+            write_tsv(hits, sys.stdout, Relation._fields)
+            return 0 if hits else 1
         if args.command == "build":
-            build(rows, ROOT / "build")
+            build(rows, ROOT / "build", relations)
             print("build/ に閲覧用HTML、TSV、SQLiteを生成しました")
         print(f"{len(rows):,}件、親字・新字 {sum(r.kind in HEADS for r in rows):,}件")
         print(f"字形間の関係（試験） 出典別に{len(relations)}件")
