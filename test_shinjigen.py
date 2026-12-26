@@ -175,7 +175,9 @@ class DatabaseTest(unittest.TestCase):
             self.assertIn("中の横画だけが左の縦画を越えて左に突き出る", self.index[number].note)
         for number in ("606", "3293", "3432", "3433", "3442", "4385", "5867"):
             self.assertIn("二本とも右の縦画から離れている", self.index[number].note)
-        self.assertIn("「儿」の下にある横画", self.index["8502"].note)
+        self.assertIn("左の縦画の上端が左払いを越えて突き出る", self.index["4194"].note)
+        for number in ("1897", "8502"):
+            self.assertIn("「儿」の下にある横画が右の縦画から離れている", self.index[number].note)
         self.assertIn("「儿」の右脚が上にはねる", self.index["8540"].note)
 
     def test_related_character_search(self):
