@@ -132,6 +132,7 @@ SECTIONS = {
 QUALIFIERS = {
     "-": (), "もと": ("もと",), "本来": ("本来",), "のち": ("のち",),
     "誤り": ("誤り変わった形",), "さらに": ("さらに変わった形",), "＝刀": ("＝刀は変わった形",),
+    "え木": ("え木（＝十。",), "祟、または奈": ("祟、または奈",),
     "古い形の誤写": ("の古い形を", "くずれた字形によって誤写"),
     "もとの字形": ("がもとの字形",), "熟語「騈鄰」": ("【騈鄰】",),
     "変形したものという": ("の変形したものという",), "にくづき": ("（にくづき）",),
@@ -235,19 +236,30 @@ def supports_kawari(body, source, a, ga, gb, qualifier):
         return a == source and f"一説に、{gb}の変わった形という" in body
     if qualifier == "＝刀":
         return f"{gb}（{ga}＝刀は変わった形" in body
+    # 「款」の元の形には二つの候補がある。直前の「奈」だけを確定扱いしない。
+    if "祟、または奈（" in body:
+        return (qualifier == "祟、または奈" and gb in {"祟", "奈"}
+                and f"{qualifier}（{ga}は変わった形）" in body)
+    if qualifier == "え木":
+        return ga in {"甲", "𠂇"} and f"え木（＝{gb}。甲・𠂇は変わった形）" in body
     if qualifier not in {"-", "誤り", "さらに"}:
         return False
     if qualifier == "-":
         if (f"{ga}は{gb}の変わった形" in body or f"{ga}（{gb}の変わった形" in body
+                or f"{ga}はその［＝{gb}の］変わった形" in body
                 or f"{gb}の変わった形の{ga}とから成る" in body):
             return True
 
     # B（Aはその変わった形）。途中の説明は同じ括弧内に限る。
     # 「孰」の二組を混同せず、「咅」では中間の形を次の変化の起点にする。
     modifier = "" if qualifier == "-" else qualifier
-    pattern = (re.escape(gb) + r"（(?:[^（）]*[。、]|［中略］)?" + re.escape(ga)
-               + "は(?:その)?" + modifier + "変わった形")
-    return re.search(pattern, body) is not None
+    ending = "は(?:その)?" + modifier + "変わった形"
+    # 「復」など、図と変化後の形を同じ括弧の中に並べる例。
+    if gb.startswith("［") and re.search(re.escape(gb + "。" + ga) + ending, body):
+        return True
+    # 「敷」の「旉」二形など、中黒で列挙された形は一つずつ照合する。
+    pattern = re.escape(gb) + r"（(?:[^（）。]*[。、]|［中略］)?([^（）。、]+?)" + ending
+    return any(ga in names.split("・") for names in re.findall(pattern, body))
 
 
 def supports_change(part, source, a, ga, kind, b, gb, qualifier):
@@ -517,7 +529,7 @@ def supports_pair(part, source, kind, entries):
 def valid_unlisted(glyph, listed):
     if glyph in listed:
         return False
-    if glyph in {"［左右に向かい合う二つの形の下に廾を置いた字］",
+    if glyph in {"▽", "［左右に向かい合う二つの形の下に廾を置いた字］",
                  "［后の口を除いた部分］", "与［下の横画が右の縦画を突き抜けない形］",
                  "［家の古い字形の下部］", "［イ。上から横画、中央に縦画のある「口」、「冖」、「又」］"}:
         return True

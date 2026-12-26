@@ -95,6 +95,7 @@ nav.single button{display:none}
 <button data-mode="relation" data-value="磬">「磬」の原字と原形</button>
 <button data-mode="relation" data-value="与［下の横画が右の縦画を突き抜けない形］">「與」から「与」へ</button>
 <button data-mode="relation" data-value="⿱文丨">「不」から「立」へ</button>
+<button data-mode="relation" data-value="旉" data-type="変わった形">「敷」の二つの「旉」</button>
 <button data-mode="related" data-value="兔">関連字「兔」</button>
 <button data-mode="comment" data-value="？">疑問符のある註</button>
 <button data-mode="key" data-value="--------">MJ未記載</button>
@@ -356,8 +357,14 @@ function renderRelations(q,out){
     }else if(kind==="変わった形"){
       const alias=detail==="＝刀"?"（＝刀）":"";
       const modifier=detail==="誤り"?"誤って":detail==="さらに"?"さらに":"";
-      title.append(first,alias+"は",second,"が"+modifier+"変わった形");
-      detail="";
+      const origin=detail==="え木"?"え木を表す":"";
+      if(detail==="祟、または奈"){
+        title.append(first,"は",second,"が変わった形とする説");
+        detail="元の字には「祟」と「奈」の二つの候補があります。";
+      }else{
+        title.append(first,alias+"は"+origin,second,"が"+modifier+"変わった形");
+        detail="";
+      }
     }else if(kind==="変形"){
       if(detail==="変形したものという"){
         title.append(first,"は",second,"の字形が変形したものという");
