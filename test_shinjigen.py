@@ -285,8 +285,8 @@ class DatabaseTest(unittest.TestCase):
     def test_relations(self):
         records = sj.read_relations(self.rows)
         self.assertEqual(len(records), len(set(records)))
-        self.assertEqual(len(records), 766)
-        self.assertEqual(len({r[:6] for r in records}), 695)
+        self.assertEqual(len(records), 807)
+        self.assertEqual(len({r[:6] for r in records}), 736)
         self.assertEqual({r.relation for r in records}, sj.RELATIONS)
         for r in records:
             self.assertIn(r.evidence, sj.split_note(self.index[r.source_number].note)[0])
@@ -309,10 +309,13 @@ class DatabaseTest(unittest.TestCase):
             return sj.find_relations(self.rows, records, key, relation)
 
         self.assertEqual(search("仙"), search("僊"))
-        self.assertEqual(search("汩"), search("汨"))
+        for kind in ("別字", "混用"):
+            self.assertEqual(search("汩", kind), search("汨", kind))
+        self.assertEqual(search("汨", "異体"), search("MJ002161"))
         self.assertEqual(len(search("汨", "混用")), 2)
         self.assertEqual(search("仙", "本字"), [])
-        self.assertEqual(search("弁"), [])
+        self.assertEqual(search("弁", "本字"), [])
+        self.assertEqual(search("弁"), search("MJ034205"))
         self.assertEqual(search("辨"), search("辧"))
         self.assertEqual(search("MJ025738"), search("2245"))
         self.assertEqual(search("芸"), search("u+82b8"))
@@ -385,7 +388,8 @@ class DatabaseTest(unittest.TestCase):
     def test_unlisted_characters(self):
         records = sj.read_relations(self.rows)
         unlisted = [r for r in records if r.object == "-"]
-        self.assertEqual(Counter(r.relation for r in unlisted), {"別字": 25, "通用": 3, "混用": 4, "俗字": 10, "原字": 27})
+        self.assertEqual(Counter(r.relation for r in unlisted),
+                         {"別字": 25, "通用": 3, "混用": 4, "俗字": 10, "原字": 27, "別体": 3, "異体": 2})
         for r in unlisted:
             self.assertIn(r, sj.find_relations(self.rows, records, r.object_glyph))
         for key in ("陜", "u+965c", "MJ027593"):
@@ -542,6 +546,45 @@ class DatabaseTest(unittest.TestCase):
         for key in (form, "与", "U+4E0E", "與", "6626"):
             self.assertEqual([r[:5] for r in search(key)], [("-", form, "略字", "6626", "與")])
 
+    def test_variant_terms_coverage(self):
+        notes = {r.number: sj.split_note(r.note)[0] for r in self.rows}
+        self.assertIn("［同］異体。", notes["615"])
+        self.assertIn("［同］別体字。", notes["5054"])
+        self.assertEqual(sum(r.kind == "別体" for r in self.rows), 682)
+        records = sj.read_relations(self.rows)
+        for term, count, excluded in [
+            ("別体", 23, {"615", "5054", "1703", "3483"}),
+            ("異体", 18, {"615", "5054", "3764"}),
+        ]:
+            sources = {n for n, note in notes.items() if term in note}
+            hits = sj.find_relations(self.rows, records, relation=term)
+            self.assertEqual({r.source_number for r in hits}, sources - excluded)
+            self.assertEqual(len(hits), count)
+            self.assertTrue(all(term in r.evidence for r in hits))
+
+    def test_variant_terms_search(self):
+        records = sj.read_relations(self.rows)
+
+        def pairs(key, term="別体"):
+            return [(r.subject_glyph, r.object_glyph, r.qualifier, r.source_number)
+                    for r in sj.find_relations(self.rows, records, key, term)]
+
+        self.assertEqual(pairs("窗"), [("牕", "窗", "-", "5699"), ("窻", "窗", "-", "5701")])
+        self.assertEqual(pairs("羈"), [("羇", "羈", "-", "6264")])
+        self.assertEqual(pairs("弁"), [("弁", "㝸", "「かんむり」の意", "2244")])
+        self.assertEqual(pairs("婿"), [])
+        self.assertEqual(pairs("3446"), [("朞", "期", "もと", "3448")])
+        self.assertEqual(pairs("3447"), [])
+        self.assertEqual(pairs("MJ005976") + pairs("MJ029226"), pairs("鰶"))
+        self.assertEqual([p[0] for p in pairs("鰶")], ["䱥", "鯯"])
+        self.assertEqual(pairs("屋", "異体"), [])
+        self.assertEqual(pairs("MJ007930", "異体"), [("厔", "室", "-", "1931")])
+        self.assertEqual(pairs("吅", "異体"), [("嚴", "吅", "一説に", "1285")])
+        self.assertEqual(pairs("厳", "異体"), [])
+        self.assertEqual(pairs("最", "異体"), [("最", "冣", "一説に、同じ字の異体", "925")])
+        self.assertEqual(pairs("鴈", "異体"), [("雁", "鴈", "もと同義の異体字", "8944")])
+        self.assertEqual(pairs("戸", "異体"), [("［后の口を除いた部分］", "戸", "-", "969")])
+
     def test_invalid_relations(self):
         header = "\t".join(sj.Relation._fields[:-1]) + "\n"
         def line(fields):
@@ -552,8 +595,16 @@ class DatabaseTest(unittest.TestCase):
             path = Path(tmp) / "relations.tsv"
             for invalid in [
                 valid + valid, valid.replace("137", "99999"), valid.replace("仙", "僊"),
-                valid.replace("俗字", "別体"), valid.replace("もと", "不明"),
+                valid.replace("俗字", "未定義"), valid.replace("もと", "不明"),
                 valid.replace("45", "79"), valid.replace("意味", "参考"),
+                line("1703 婿 別体 1704 壻 - 1703 なりたち 260"),
+                line("1931 屋 異体 1830 室 - 1931 なりたち 296"),
+                line("1285 厳 異体 - 吅 一説に 1285 なりたち 198"),
+                line("925 最 異体 927 冣 - 925 なりたち 157"),
+                line("8944 鴈 異体 8943 雁 もと同義の異体字 8944 参考 1076"),
+                line("3483 邨 別体 - 杶 もと 3483 なりたち 490"),
+                line("6264 羈 別体 6265 羇 - 6264 参考 797"),
+                line("2301 彖 異体 7813 豕 - 2301 なりたち 343"),
                 line("127 仂 略字 387 働 - 127 参考 44"),
                 line("387 働 略字 127 仂 - 127 参考 44"),
                 line("5084 疋 略字 8951 雅 とされている 5084 部首解説 675"),

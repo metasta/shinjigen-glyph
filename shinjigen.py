@@ -119,7 +119,8 @@ def split_note(note):
     return source.removesuffix(";"), comment
 
 
-DIRECTED_FORMS = {"俗字", "本字", "原字", "略字"}
+VARIANT_TERMS = {"別体", "異体"}
+DIRECTED_FORMS = {"俗字", "本字", "原字", "略字"} | VARIANT_TERMS
 RELATIONS = {"別字", "通用", "混用"} | DIRECTED_FORMS
 SECTIONS = {
     "なりたち": "なりたち：", "意味": "意味：", "参考": "（参考）",
@@ -128,6 +129,16 @@ SECTIONS = {
 # 限定は原則として備考の語句を使う。離れた箇所をまとめた場合は両方を照合する。
 QUALIFIERS = {
     "-": (), "もと": ("もと",), "本来": ("本来",), "のち": ("のち",),
+    "教育漢字は異体字による": ("教育漢字は", "の異体字による"),
+    "一説に、同じ字の異体": ("一説に、", "同じ字の異体"),
+    "もと同義の異体字": ("もと同義の異体字",),
+    "もと、異体字という": ("もと、", "の異体字という"),
+    "異体字を借りたもの": ("の異体字を借りて",),
+    "「かんむり」の意": ("「かんむり」の意",), "「はだぬぐ」の意": ("はだぬぐ意",),
+    "もと、「鐓」の音はタイ": ("もと鐓（タイ）の別体字",),
+    "一説に、「鵻」の音はスイ": ("一説に、鵻", "（スイ）の別体字"),
+    "もと、「䱥」の読みはせい": ("䱥(MJ005976)（せい）", "もと鰶の別体字"),
+    "もと、「鯯」の読みはせい": ("鯯(MJ029226)（せい）", "もと鰶の別体字"),
     "日本では、俗に略字として誤用されている": ("日本では、俗に", "略字として誤用されている"),
     "俗に略字として用いるのは誤り": ("俗に", "略字として用いるのは誤り"),
     "俗に略字として誤用されていた": ("俗に", "略字として誤用されていた"),
@@ -262,6 +273,36 @@ def supports_zokuji(part, source, a, ga, b, gb, index):
     return True
 
 
+def supports_variant(part, source, a, ga, kind, b, gb, qualifier):
+    # 用語の定義や、入力者が補った［村は、もと、杶の別体字…］は出典にしない。
+    if part.startswith("【") or kind not in re.sub(r"［[^］]*］", "", part):
+        return False
+    body = re.sub(r"\(MJ[0-9]{6}\)", "", part)
+    before = body.split(kind, 1)[0]
+    if ("一説に" in before.rsplit("。", 1)[-1]) != qualifier.startswith("一説に"):
+        return False
+    if "同じ字の異体" in body or "同義の異体" in body:
+        # 二字を対等に述べる「最と冣」「雁と鴈」は紙面の順に置く。
+        return (kind == "異体" and ga + "と" + gb + "とは" in body
+                and qualifier in {"一説に、同じ字の異体", "もと同義の異体字"})
+    if "その異体字" in body:
+        return (kind == "異体" and gb + "（" in body
+                and "が本字、" + ga + "はその異体字" in body)
+    if "の異体字による" in body and qualifier != "教育漢字は異体字による":
+        return False
+    if "の異体字を借りて" in body and qualifier != "異体字を借りたもの":
+        return False
+    # 「厔（室の異体字）」などの主語は見出しではなく括弧の直前の部品。
+    if "（" + gb + "の" + kind in body:
+        return ga + "（" + gb + "の" + kind in body
+    if b == source:
+        # 参考欄の「羇は、羈の別体字」「䱥（せい）・鯯（せい）はもと鰶の別体字」。
+        return (ga + "は、" + gb + "の" + kind in body
+                or (ga + "（せい）" in body and "はもと" + gb + "の" + kind in body
+                    and ga in qualifier))
+    return a == source and bool(re.search(re.escape(gb) + r"(?:（[^）]*）)?の" + kind, body))
+
+
 def supports_ryakuji(part, source, a, ga, b, gb, qualifier):
     # 誤用や誤認を、無条件の略字として表示しない。
     if any(term in part and term not in qualifier for term in ("誤用", "誤り", "誤って")):
@@ -327,7 +368,7 @@ def supports_pair(part, source, kind, entries):
 def valid_unlisted(glyph, listed):
     if glyph in listed:
         return False
-    if glyph in {"与［下の横画が右の縦画を突き抜けない形］",
+    if glyph in {"［后の口を除いた部分］", "与［下の横画が右の縦画を突き抜けない形］",
                  "［家の古い字形の下部］", "［イ。上から横画、中央に縦画のある「口」、「冖」、「又」］"}:
         return True
     if re.fullmatch(r"※\([^)]+\)|［[^］]+形］", glyph):
@@ -396,6 +437,9 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
                         continue
                 elif kind == "俗字":
                     if not supports_zokuji(part, source, a, ga, b, gb, index):
+                        continue
+                elif kind in VARIANT_TERMS:
+                    if not supports_variant(part, source, a, ga, kind, b, gb, qualifier):
                         continue
                 elif kind == "略字":
                     if not supports_ryakuji(part, source, a, ga, b, gb, qualifier):
