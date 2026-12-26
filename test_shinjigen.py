@@ -386,6 +386,18 @@ class DatabaseTest(unittest.TestCase):
             self.assertEqual([(r.subject, r.object) for r in hits], [("2938", "922")])
         self.assertEqual(sj.find_relations(self.rows, records, "叜󠄁"), [])
 
+    def test_mj_in_multiple_sources(self):
+        records = sj.read_relations(self.rows)
+        for glyph, mj in [("儿", "MJ007206"), ("垔", "MJ009009"), ("臤", "MJ021288"),
+                          ("辵", "MJ025752"), ("𠂇", "MJ030373"), ("𣎳", "MJ037919"),
+                          ("穌", "MJ019155"), ("廴", "MJ011098")]:
+            hits = sj.find_relations(self.rows, records, glyph)
+            self.assertGreater(len(hits), 1)
+            self.assertEqual(sj.find_relations(self.rows, records, mj), hits)
+        # 「潮」のなりたちに出る二つの「朝」。
+        self.assertEqual([(r.relation, r.subject, r.object) for r in records if r.source_number == "4477"],
+                         [("原字", "-", "3450"), ("改める", "3449", "-")])
+
     def test_unlisted_variant(self):
         records = sj.read_relations(self.rows)
         for key in ("止󠄂", "MJ014824", "mj014823", "U+6B62", "止"):
