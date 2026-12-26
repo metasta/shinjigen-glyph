@@ -1364,6 +1364,22 @@ class DatabaseTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 sj.parse(text, {1: 1})
 
+    def test_unlisted_index(self):
+        records = sj.read_relations(self.rows)
+        index = sj.unlisted_index(records)
+        by_glyph = {r.glyph: r for r in index}
+        self.assertEqual(len(index), 484)
+        counts = Counter(g for r in records for n, g in ((r.subject, r.subject_glyph),
+                         (r.object, r.object_glyph)) if n == "-")
+        self.assertEqual({g: r.citations for g, r in by_glyph.items()}, counts)
+        self.assertEqual(by_glyph["𫠥"], ("𫠥", "U+2B825", "MJ056870", "⿺𠃊丙", 1, 1066))
+        self.assertEqual(by_glyph["牚󠄁"].mj, "MJ016805")
+        self.assertEqual(by_glyph["㞷［上部は止の形］"].mj, "-")
+        self.assertEqual(by_glyph["㞷"].mj, "MJ000836")
+        self.assertEqual(by_glyph["※(⿱文丨)"].ucs, "-")
+        self.assertEqual(by_glyph["［横長の日］"].ucs, "-")
+        self.assertNotIn("叜", by_glyph)
+
     def test_exports(self):
         with TemporaryDirectory() as tmp:
             directory = Path(tmp)
@@ -1376,6 +1392,13 @@ class DatabaseTest(unittest.TestCase):
                 self.assertEqual(next(reader), list(sj.Entry._fields))
                 self.assertEqual(list(reader), [list(map(str, r)) for r in self.rows])
             records = sj.read_relations(self.rows)
+            index = sj.unlisted_index(records)
+            values = html.split("const unlisted = ", 1)[1].split(";\n", 1)[0]
+            self.assertEqual(json.loads(values), [list(r) for r in index])
+            with (directory / "shinjigen.unlisted.tsv").open(encoding="utf-8", newline="") as f:
+                reader = csv.reader(f, delimiter="\t")
+                self.assertEqual(next(reader), list(sj.Unlisted._fields))
+                self.assertEqual(list(reader), [list(map(str, r)) for r in index])
             components = json.loads(html.split("const components = ", 1)[1].split(";\n", 1)[0])
             expected_keys = {r.qualifier: list(sj.added_components(r.qualifier))
                              for r in records if r.relation == "加える"}
@@ -1399,6 +1422,14 @@ class DatabaseTest(unittest.TestCase):
                 stored = [r._replace(subject=None if r.subject == "-" else r.subject,
                                      object=None if r.object == "-" else r.object) for r in records]
                 self.assertEqual(db.execute("SELECT * FROM relations ORDER BY rowid").fetchall(), stored)
+                self.assertCountEqual(db.execute("""
+                    SELECT glyph, coalesce(ucs,'-'), coalesce(mj,'-'), coalesce(structure,''),
+                           citations, first_page FROM unlisted
+                """), index)
+                self.assertEqual(db.execute("""
+                    SELECT count(*) FROM unlisted JOIN relation_lookup USING(glyph)
+                    WHERE number IS NULL
+                """).fetchone(), (sum(r.citations for r in index),))
                 lookup = db.execute("SELECT component, source_number, subject_glyph, object_glyph "
                                     "FROM component_lookup")
                 self.assertCountEqual(lookup, [

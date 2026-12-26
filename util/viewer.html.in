@@ -49,6 +49,11 @@ mark{background:#ffe29b;color:inherit;border-radius:2px}
 .detail{padding:8px 16px 0;font-size:14px;color:var(--muted)}
 .citation+.citation{border-top:1px solid var(--rule)}
 .citation small{display:block;margin-bottom:3px}
+.unlisted{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 18px;
+ padding:10px 14px;background:white;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
+.unlisted .glyph{font-size:26px;vertical-align:middle}
+.unlisted .code{display:inline-block;margin-left:14px;color:var(--muted)}
+.unlisted .place{text-align:right;font-size:13px}
 nav.single button{display:none}
 .hit{box-shadow:inset 4px 0 #bc4b32}
 @media(max-width:680px){
@@ -74,7 +79,7 @@ nav.single button{display:none}
 </header>
 <div class="filters">
 <input type="search" id="query" aria-label="検索語" aria-describedby="hint" placeholder="漢字、検字番号、MJ文字図形名、UCS" autocomplete="off">
-<select id="mode" aria-label="検索対象"><option value="key">漢字・番号</option><option value="note">備考全体</option><option value="source">底本の記述</option><option value="comment">入力者註</option><option value="related">関連字</option><option value="relation">字形間の関係</option><option value="page">本文ページ</option></select>
+<select id="mode" aria-label="検索対象"><option value="key">漢字・番号</option><option value="note">備考全体</option><option value="source">底本の記述</option><option value="comment">入力者註</option><option value="related">関連字</option><option value="relation">字形間の関係</option><option value="unlisted">見出しのない字形</option><option value="page">本文ページ</option></select>
 <select id="kind" aria-label="種別"><option value="">すべての種別</option></select>
 <select id="type" aria-label="関係の種類" hidden><option value="">すべての関係</option></select>
 <button id="reset">クリア</button>
@@ -86,6 +91,7 @@ nav.single button{display:none}
 <button data-mode="source" data-value="陜 別字">底本で「陜」「別字」</button>
 <button data-mode="comment" data-value="酉 はね">註で「酉」「はね」</button>
 <button data-mode="relation" data-value="">字形間の関係</button>
+<button data-mode="unlisted" data-value="">見出しのない字形</button>
 <button data-mode="relation" data-value="陜">「陜」の別字と俗字</button>
 <button data-mode="relation" data-value="桼">「漆」の原字</button>
 <button data-mode="relation" data-value="厂">略字「厂」が表す四字</button>
@@ -115,6 +121,8 @@ nav.single button{display:none}
 const data = /*ENTRIES*/[];
 const relations = /*RELATIONS*/[];
 const components = /*COMPONENTS*/{};
+const unlisted = /*UNLISTED*/[];
+const structures = new Map(unlisted.filter(row=>row[3]).map(row=>[row[0],row[3]]));
 const $ = id => document.getElementById(id);
 const fields = {
   key:["漢字、検字番号、MJ文字図形名、UCS","完全一致で検索します。見出しにない字は「関連字」や「備考全体」でも探せます。"],
@@ -123,6 +131,7 @@ const fields = {
   comment:["例　酉 はね","入力者の観察や提案を検索します。空白で区切ると、すべての語を含む行に絞れます。"],
   related:["例　兔、叱","入力者註に「関連字」として明記した字で引きます。空欄で一覧を表示します。"],
   relation:["漢字・番号で絞り込み（例　汩）","二字のどちらからも引けます。「+人」のように先頭に + を付けると、加えた部品で探せます。見出しでの分類は「漢字・番号」の「種別」で調べられます。相手を特定できない説明は「底本の記述」で探せます。"],
+  unlisted:["漢字・番号・字形説明（例　横画）","関係の表にある見出しのない字形を、本文の初出順に示します。字形や構成の一部でも探せます。字形を選ぶと関係と出典を読めます。"],
   page:["本文ページ（例 643）","本文のページ番号を半角数字で入力してください。"]
 };
 const byParent = new Map(), notes = new Map(), references = new Map();
@@ -176,7 +185,7 @@ function fragment(q,mode="key",kind="",offset=0,type=""){
   const params=new URLSearchParams();
   if(q) params.set("q",q);
   if(mode!=="key") params.set("mode",mode);
-  if(kind && mode!=="relation") params.set("kind",kind);
+  if(kind && mode!=="relation" && mode!=="unlisted") params.set("kind",kind);
   if(type && mode==="relation") params.set("type",type);
   if(offset) params.set("start",offset);
   return params.toString()?"#"+params:"";
@@ -288,9 +297,8 @@ function matchesEndpoint(n,glyph,sources,q){
   if(!q || q===glyph) return true;
   if(isDescription(glyph)) return glyph==="※("+q+")";
   if(q===[...glyph][0]) return true;
-  if(sources.some(({evidence})=>evidence.includes("［構成：") &&
-    [...evidence.matchAll(/(.[\u{E0100}-\u{E01EF}]?)(?:\(MJ[0-9]{6}\))?［構成：([^］]+)］/gu)]
-      .some(([,char,d])=>glyph===char && [d,"※("+d+")","［"+d+"］"].includes(q)))) return true;
+  const d=structures.get(glyph);
+  if(d && [d,"※("+d+")","［"+d+"］"].includes(q)) return true;
   const code=q.toUpperCase();
   if(code==="U+"+glyph.codePointAt(0).toString(16).toUpperCase()) return true;
   return /^MJ[0-9]{6}$/.test(code) && sources.some(s=>unlistedMJ(glyph,s.evidence)===code);
@@ -544,16 +552,40 @@ function renderRelations(q,out){
     out.append(card);
   }
 }
+function renderUnlisted(q,out){
+  const key=q.toUpperCase();
+  const hits=unlisted.filter(([glyph,ucs,mj,d])=>
+    glyph.includes(q) || (d && [d,"※("+d+")","［"+d+"］"].some(s=>s.includes(q))) ||
+    (key!=="-" && (ucs===key || mj===key)));
+  const end=paginate(hits.length,"見出しのない字形 "+hits.length+"種類","件目");
+  if(!hits.length) part(out,"note","該当する字形がありません。「漢字・番号」や「備考全体」でも検索できます。");
+  for(const [glyph,ucs,mj,d,count,page] of hits.slice(start,end)){
+    const row=part(out,"unlisted","");
+    const label=part(row,"note","");
+    const link=document.createElement("a");
+    link.href=fragment(mj==="-"?glyph:mj,"relation");
+    link.textContent=glyph;
+    if(ucs!=="-" && [...glyph].length<=2) link.className="glyph";
+    label.append(link);
+    const code=document.createElement("span");
+    code.className="code";
+    code.textContent=[ucs,mj].filter(k=>k!=="-").join("　");
+    if(code.textContent) label.append(code);
+    if(d) part(label,"note",d);
+    part(row,"place","出典 "+count+"行").append(document.createElement("br"),"初出 "+page+"ページ");
+  }
+}
 function render(){
   const mode=$("mode").value, kind=$("kind").value;
   const q=mode==="note"?$("query").value:$("query").value.trim();
   const terms=q ? (mode==="comment" || mode==="source" ? q.split(/\s+/) : [q]) : [];
   [$("query").placeholder,$("hint").textContent]=fields[mode];
-  $("kind").hidden=mode==="relation";
+  $("kind").hidden=mode==="relation" || mode==="unlisted";
   $("type").hidden=mode!=="relation";
   const out=$("results");
   out.replaceChildren();
   if(mode==="relation") return renderRelations(q,out);
+  if(mode==="unlisted") return renderUnlisted(q,out);
   const hits=data.filter(row=>matches(row,q,mode,kind,terms));
   const numbers=new Set(hits.map(r=>r[0])), parents=[...new Set(hits.map(r=>r[4]))];
   const end=paginate(parents.length,hits.length.toLocaleString("ja")+"件一致 ／ "+
@@ -617,8 +649,8 @@ function setQuery(q,mode,type=""){
 }
 $("query").oninput=refresh;
 $("mode").onchange=()=>{
-  if($("mode").value==="relation") $("kind").value="";
-  else $("type").value="";
+  if(["relation","unlisted"].includes($("mode").value)) $("kind").value="";
+  if($("mode").value!=="relation") $("type").value="";
   refresh();
 };
 $("type").onchange=refresh;

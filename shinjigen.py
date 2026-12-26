@@ -1227,9 +1227,37 @@ def write_tsv(rows, stream, columns=Entry._fields):
     writer.writerows(rows)
 
 
+class Unlisted(NamedTuple):
+    glyph: str
+    ucs: str
+    mj: str
+    structure: str
+    citations: int
+    first_page: int
+
+
+def unlisted_index(relations):
+    # 同じ形を別の関係でも使う。出典によって番号や説明が違えば一括して示さない。
+    groups = {}
+    for r in relations:
+        for n, glyph in ((r.subject, r.subject_glyph), (r.object, r.object_glyph)):
+            if n == "-":
+                groups.setdefault(glyph, []).append(r)
+    result = []
+    for glyph, sources in groups.items():
+        ucs = "-" if glyph.startswith(("※(", "［")) else f"U+{ord(glyph[0]):04X}"
+        names = {next(iter(glyph_mjs(glyph, r.evidence)), "-") for r in sources}
+        descriptions = {structure(glyph, r.evidence) for r in sources}
+        result.append(Unlisted(glyph, ucs, names.pop() if len(names) == 1 else "-",
+                               descriptions.pop() if len(descriptions) == 1 else "",
+                               len(sources), min(r.page for r in sources)))
+    return sorted(result, key=lambda row: row.first_page)
+
+
 def build(rows, directory, relations=None):
     if relations is None:
         relations = read_relations(rows)
+    unlisted = unlisted_index(relations)
     components = {r.qualifier: added_components(r.qualifier)
                   for r in relations if r.relation == "加える"}
     directory.mkdir(exist_ok=True)
@@ -1238,6 +1266,9 @@ def build(rows, directory, relations=None):
         links = Path(temp) / "shinjigen.relations.tsv"
         with links.open("w", encoding="utf-8", newline="") as f:
             write_tsv(relations, f, Relation._fields)
+        index = Path(temp) / "shinjigen.unlisted.tsv"
+        with index.open("w", encoding="utf-8", newline="") as f:
+            write_tsv(unlisted, f, Unlisted._fields)
         db = Path(temp) / "shinjigen.sqlite3"
         with tsv.open("w", encoding="utf-8", newline="") as f:
             write_tsv(rows, f)
@@ -1273,6 +1304,10 @@ def build(rows, directory, relations=None):
                     UNION ALL
                     SELECT object AS number, subject AS other_number, relations.*,
                            object_glyph AS glyph, subject_glyph AS other_glyph FROM relations;
+                CREATE TABLE unlisted (
+                    glyph TEXT PRIMARY KEY NOT NULL, ucs TEXT, mj TEXT, structure TEXT,
+                    citations INTEGER NOT NULL, first_page INTEGER NOT NULL
+                );
                 CREATE TABLE component_keys (
                     component TEXT NOT NULL, qualifier TEXT NOT NULL,
                     PRIMARY KEY (component, qualifier)
@@ -1309,17 +1344,21 @@ def build(rows, directory, relations=None):
                     r._replace(subject=None if r.subject == "-" else r.subject,
                                object=None if r.object == "-" else r.object) for r in relations
                 ))
+                con.executemany("INSERT INTO unlisted VALUES (?,?,?,?,?,?)", (
+                    (r.glyph, None if r.ucs == "-" else r.ucs, None if r.mj == "-" else r.mj,
+                     r.structure or None, r.citations, r.first_page) for r in unlisted
+                ))
                 con.executemany("INSERT INTO component_keys VALUES (?,?)", (
                     (key, qualifier) for qualifier, keys in components.items() for key in keys
                 ))
         html = Path(temp) / "shinjigen.html"
         template = (ROOT / "util" / "viewer.html.in").read_text(encoding="utf-8")
         for marker, records in (("/*ENTRIES*/[]", rows), ("/*RELATIONS*/[]", relations),
-                                ("/*COMPONENTS*/{}", components)):
+                                ("/*COMPONENTS*/{}", components), ("/*UNLISTED*/[]", unlisted)):
             data = json.dumps(records, ensure_ascii=False).replace("<", r"\u003c")
             template = template.replace(marker, data)
         html.write_text(template, encoding="utf-8")
-        for path in (tsv, links, db, html):
+        for path in (tsv, links, index, db, html):
             path.replace(directory / path.name)
 
 
