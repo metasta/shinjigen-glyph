@@ -180,6 +180,15 @@ def build(rows, directory):
                     SELECT e.*, p.glyph AS parent_glyph, p.mj AS parent_mj
                     FROM entries AS e JOIN entries AS p ON e.parent = p.number
                     WHERE e.number <> e.parent;
+                CREATE VIEW notes AS
+                    SELECT entries.*,
+                        CASE WHEN instr(note, '入力者註：') = 0 THEN note
+                             ELSE substr(note, 1, max(0, instr(note, '入力者註：') - 2))
+                        END AS source,
+                        CASE WHEN instr(note, '入力者註：') = 0 THEN ''
+                             ELSE substr(note, instr(note, '入力者註：') + length('入力者註：'))
+                        END AS comment
+                    FROM entries WHERE note <> '';
             """)
             with con:
                 con.executemany("INSERT INTO entries VALUES (?,?,?,?,?,?,?,?,?)", (

@@ -310,6 +310,9 @@ class DatabaseTest(unittest.TestCase):
                 """).fetchall()
                 self.assertEqual(data, self.rows)
                 self.assertEqual(db.execute("SELECT count(*) FROM variants").fetchone(), (2749,))
+                parts = db.execute("SELECT number, source, comment FROM notes ORDER BY position")
+                self.assertEqual(parts.fetchall(), [(r.number, *sj.split_note(r.note))
+                                                    for r in self.rows if r.note])
 
 
 if __name__ == "__main__":
