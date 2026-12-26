@@ -120,7 +120,7 @@ def split_note(note):
 
 
 VARIANT_TERMS = {"別体", "異体", "異形"}
-CHANGE_TERMS = {"変形", "くずれ", "もとの字", "変わった形", "変わる", "変える"}
+CHANGE_TERMS = {"変形", "くずれ", "もとの字", "変わった形", "変わる", "変える", "省略形", "省略"}
 DIRECTED_FORMS = ({"俗字", "本字", "原字", "略字", "古字", "正字", "誤字", "原形", "古い字形"}
                   | VARIANT_TERMS | CHANGE_TERMS)
 RELATIONS = {"別字", "通用", "混用"} | DIRECTED_FORMS
@@ -230,9 +230,21 @@ KAWARU_QUALIFIERS = {
 
 
 # 同じ関係を表す活用形や表記をまとめる。採否は各関係の照合関数で決める。
-CHANGE_MARKERS = {"変わる": ("変わ", "かわる", "かわった", "変じて"), "変える": ("変え",)}
+CHANGE_MARKERS = {"変わる": ("変わ", "かわる", "かわった", "変じて"), "変える": ("変え",),
+                  "省略形": ("省略形", "省略体"), "省略": ("省略", "省いた")}
 CHANGE_QUALIFIERS = {
     "変わる": KAWARU_QUALIFIERS,
+    "省略形": {
+        "-", "ちゃの意", "もと", "もと、俗字", "一説に", "一説に、省略体", "俗に",
+        "俗字", "古くは", "常用漢字", "常用漢字、もと別字", "常用漢字、俗字", "教育漢字",
+        "教育漢字、俗字", "楷書ではおおむね", "楷書で偏になるとき", "部首として", "音符の別解",
+    },
+    "省略": {
+        "-", "さらに", "のち", "のち、又を省く", "のち、重複の記号", "一説に、別解あり",
+        "偏になるとき", "偏になるとき、俗に", "常用漢字、一点", "常用漢字ではさらに",
+        "文字の一部になるとき", "楷書で偏になるとき", "水を省く", "熟語「欠画」",
+        "目にあたる部分の一画", "請う意", "音符",
+    },
     "変える": {"-", "少し", "一部", "一説に", "無の略字", "のち"},
 }
 
@@ -305,6 +317,134 @@ def supports_kawari(body, source, a, ga, gb, qualifier):
     # 「肄」「肆」「袁」「轍」で元の字に添えた紙面との相違を読み飛ばす。
     pattern = re.escape(gb) + r"(?:［紙面では[^］]+］)?" + separator + r"([^（）。、]+?)" + ending
     return any(ga in names.split("・") for names in re.findall(pattern, body))
+
+
+def supports_short_form(part, source, a, ga, b, gb, q, index):
+    # 同形の「麻」「繭」、一つの説明に新旧が並ぶ「朝」を先に区別する。
+    if ga == gb:
+        if a == "-" or b == "-":
+            return False
+        if q == "常用漢字":
+            return (a == source == index[b].parent and index[b].kind == "旧字"
+                    and f"常用漢字はその［＝旧字{gb}の］省略形" in part)
+        return q == "-" and f"{gb}({index[b].mj})（{ga}({index[a].mj})は省略形" in part
+    body = re.sub(r"\(MJ[0-9]{6}\)", "", part)
+    x, y = re.sub(r"\(MJ[0-9]{6}\)", "", ga), gb
+    if "はともにその" in body:
+        return (q == "-" and a != "-" and f"{ga}({index[a].mj})" in part
+                and f"はともにその［＝{y}の］省略形" in body)
+    if q == "古くは":
+        return ("古くは" in body and
+                ((a == "3423" and f"{y}の省略形月［内側の横画二本は右の縦画に接する］" in body)
+                 or (x == "［月の内側を二点にした形］" and f"{y}の省略形月［内側は右下がりの二画］" in body)))
+    if q == "楷書で偏になるとき":
+        return b == source and "楷書" in body and f"偏になると、省略形{x}" in body.replace("省略形の", "省略形")
+    if q == "楷書ではおおむね":
+        return f"［{y}部］" in body and f"楷書ではおおむね省略形の{x}" in body
+    if q == "部首として":
+        return f"部首としての{x}は{y}の省略形" in body
+    if q == "ちゃの意":
+        return f"{y}と区別して、ちゃにはもっぱら省略形の{x}" in body
+    if q == "一説に、省略体":
+        return f"一説に、{y}の省略体の{x}" in body
+    if q == "音符の別解":
+        return f"音符は{x}、または{y}の省略形の{x}" in body or f"音符は{y}の省略形の{x}、または{x}" in body
+    if q == "もと":
+        return f"もと{y}の省略形であった{x}" in body or (a == source and f"もと、{y}の省略形。" in body)
+    if q == "俗に":
+        return f"俗にその［＝{y}の］省略形として{x}" in body
+    if q == "常用漢字、もと別字":
+        return a == source and f"常用漢字は、もと別字であるが、{y}の省略形として" in body
+    if q in {"俗字", "もと、俗字"}:
+        return a == source and (body.startswith("もと、") == q.startswith("もと")) and (
+            f"{y}の省略形の俗字" in body or f"{x}はその［＝{y}の］省略形の俗字" in body)
+    if q.startswith(("教育漢字", "常用漢字")):
+        label, _, suffix = q.partition("、")
+        return (a == index[source].parent and label + "は" in body
+                and (f"{y}の省略形" in body or f"その［＝旧字{y}の］省略形" in body)
+                and ("省略形の俗字" in body) == bool(suffix))
+
+    # 一説に続く説と、その手前の説明を分ける。「耿」は前後に一組ずつある。
+    if q == "一説に":
+        body = body.partition("一説に")[2]
+    elif q == "-":
+        body = body.partition("一説に")[0]
+    else:
+        return False
+    if x == "［月の内側を二点にした形］":
+        return f"「月」は意符「{y}」の省略形" in body
+    for part_name in ("上部", "つくり"):
+        label = index[source].glyph
+        if x == f"［{label}の{part_name}］" and f"「{label}」の{part_name}は" in body:
+            return f"{y}の省略形" in body
+    if ("古くは肉の省略形" in body or "部首としての" in body or "省略形の俗字" in body
+            or (body.startswith("（形声。音符は") and "または" in body)):
+        return False
+    # Bの省略形のA、A（Bの省略形）、B（Aはその省略形）。
+    if any(s in body for s in (f"{y}の省略形の{x}", f"{y}の省略形{x}", f"{x}は{y}の省略形",
+                               f"{x}（{y}の省略形", f"{x}、{y}の省略形", f"{x}はその［＝{y}の］省略形")):
+        return True
+    for clause in re.findall(re.escape(y) + r"(?:［[^］]+］)?（([^（）]*)", body):
+        if x.startswith("［") and f"{x}は省略形" in clause:
+            return True
+        if any(x in group.split("・") for group in re.findall(r"([^。、]+?)は(?:その)?省略形", clause)):
+            return True
+    if a == source and (f"天まどの象形。{y}の省略形" in body
+                        or body.startswith(y) and f"{x}󠄂はその省略形" in body):
+        return True
+    if b == source and f"。{x}はその省略形。これを部首" in body:
+        return True
+    # 二つの元の形、または二つの省略形を中黒で列挙した例。
+    if f"{x}（流・汓の省略形" in body and y in ("流", "汓"):
+        return True
+    if f"もと、{y}と書いた" in body and "衞・衛はその省略形" in body and x in ("衞", "衛"):
+        return True
+    return any(s in body for s in (
+        f"{x}（［中略］{y}の省略形", f"{x}（のむ。{y}の省略形", f"{x}は音符で、{y}の省略形",
+        f"{y}（［追の古い形］）、またその省略形の{x}", f"{y}＝散の省略形の{x}", f"{y}＝票の省略形の{x}",
+        f"{y}（もと、入と工とから成る。会意。よくできている意）の省略形の{x}",
+        f"{y}、またその省略形{x}", f"{y}。会意。二つの糸により、糸をつむぐ、ふやす意。{x}は省略形",
+        f"{y}（ヒ→キ）［中略］の省略形の{x}", f"{x}（{y}（カウ→リュウ）の省略形",
+    )) or (body.startswith(f"もと、{y}と書いた") and f"{x}（［もとの字］の省略形" in body)
+
+
+def supports_omission(part, source, a, ga, b, gb, q, index):
+    body = re.sub(r"\(MJ[0-9]{6}\)", "", part)
+    if q == "常用漢字、一点":
+        return (b != "-" and source == a == index[b].parent and index[b].kind == "旧字" and "常用漢字は旧字の一点を省いた" in body)
+    if q == "のち、重複の記号":
+        return f"重複の記号の{gb}（のち省略して、{ga}となる" in body
+    if q == "熟語「欠画」":
+        return body.startswith("【欠（缺）画（畫）】") and f"{gb}は{ga}" in body and "字画を省略" in body
+    if q == "さらに":
+        return f"省略されて{gb}、さらに{ga}となった" in body
+    if q == "のち":
+        return (f"{gb}と書き、のち、省略して{ga}と書く" in body
+                or f"{gb}と書き、" in body and f"のち省略して{ga}と書く" in body)
+    if q == "のち、又を省く":
+        return a == source and f"{gb}と書いた" in body and "のち、又を省いた" in body
+    if q == "目にあたる部分の一画":
+        return a == source and f"{gb}の字の目にあたる部分の一画を省いた" in body
+    if q == "音符":
+        return f"音符［{gb}］を{ga}に省略した" in body
+    if q == "一説に、別解あり":
+        return "一説に" in body and f"{ga}は{gb}の省略、または" in body
+    if q == "常用漢字ではさらに":
+        return f"省略形の{gb}を用い、常用漢字ではさらに省略して{ga}" in body
+    if b != source:
+        return q == "-" and f"加えた{gb}ができ、それが省略されて{ga}" in body
+    if q == "-":
+        return ((a != "-" and f"{ga}({index[a].mj})" in part and "省略して月・月と書く" in body)
+                or f"{gb}にかわった。また、省略して{ga}とも書く" in body)
+    if q == "文字の一部になるとき":
+        return ga == "［月の内側を二点にした形］" and f"{gb}は、文字の一部になると省略して月" in body
+    return any(s in body for s in {
+        "楷書で偏になるとき": [f"偏になると楷書きでは、省略して、{ga}の形"],
+        "偏になるとき": [f"文字の偏になると、省略して{ga}"],
+        "偏になるとき、俗に": [f"偏になると、俗に省略して{ga}"],
+        "水を省く": [f"水を省略した{ga}と区別"],
+        "請う意": [f"請う意に用い、省略して{ga}と書く"],
+    }.get(q, ()))
 
 
 def supports_kawaru(body, source, a, ga, b, gb, qualifier):
@@ -656,12 +796,13 @@ def supports_pair(part, source, kind, entries):
 def valid_unlisted(glyph, listed):
     if glyph in listed:
         return False
-    if glyph in {"▽", "勹（シュン）", "［左右に向かい合う二つの形の下に廾を置いた字］",
+    if glyph in {"ㄊ", "［侵のつくり］", "［㠭の下に衣の下部に似た形を置く］", "［こざとへんに左］",
+                 "良［右下の左払いを省いた形］", "重［初画が横画］", "▽", "勹（シュン）", "［左右に向かい合う二つの形の下に廾を置いた字］",
                  "开［左の縦画がまっすぐな形］", "［后の口を除いた部分］",
                  "与［下の横画が右の縦画を突き抜けない形］",
                  "［家の古い字形の下部］", "［イ。上から横画、中央に縦画のある「口」、「冖」、「又」］"}:
         return True
-    if re.fullmatch(r"※\([^)]+\)|［[^］]+形］", glyph):
+    if re.fullmatch(r"※\([^)]+\)|［[^］]+(?:形|上部|下部|部分|左側|右側)］", glyph):
         return True
     return bool(re.fullmatch(r".[\U000E0100-\U000E01EF]?", glyph)
                 and unicodedata.name(glyph[0], "").startswith(
@@ -699,7 +840,7 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
                         raise ValueError(f"{at}: 見出しのない字が不正 {glyph}")
                 elif number not in index or index[number].glyph != glyph or glyph == "-":
                     raise ValueError(f"{at}: 検字番号と漢字を確認してください {number} {glyph}")
-            both_unlisted = a == b == "-" and kind in {"原字", "原形", "変形", "変わった形", "変わる"} and ga != gb
+            both_unlisted = a == b == "-" and kind in {"原字", "原形", "変形", "変わった形", "変わる", "省略形", "省略"} and ga != gb
             qualifiers = CHANGE_QUALIFIERS.get(kind, QUALIFIERS)
             if (a == b and not both_unlisted) or kind not in RELATIONS or qualifier not in qualifiers:
                 raise ValueError(f"{at}: 二字の関係または限定が不正")
@@ -724,6 +865,12 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
                     continue
                 if kind == "原形":
                     if not supports_genkei(part, source, a, ga, b, gb, qualifier):
+                        continue
+                elif kind == "省略形":
+                    if not supports_short_form(part, source, a, ga, b, gb, qualifier, index):
+                        continue
+                elif kind == "省略":
+                    if not supports_omission(part, source, a, ga, b, gb, qualifier, index):
                         continue
                 elif any(n == "-" and glyph not in part
                          and not (glyph == "勹（シュン）" and qualifier == "勹（ホウ）とは別")
@@ -877,7 +1024,7 @@ def build(rows, directory, relations=None):
                     source_number TEXT NOT NULL REFERENCES entries(number),
                     section TEXT NOT NULL, page INTEGER NOT NULL, evidence TEXT NOT NULL,
                     CHECK (subject IS NOT NULL OR object IS NOT NULL
-                           OR (relation IN ('原字', '原形', '変形', '変わった形', '変わる') AND subject_glyph <> object_glyph))
+                           OR (relation IN ('原字', '原形', '変形', '変わった形', '変わる', '省略形', '省略') AND subject_glyph <> object_glyph))
                 );
                 CREATE INDEX by_subject ON relations(subject);
                 CREATE UNIQUE INDEX by_relation ON relations(

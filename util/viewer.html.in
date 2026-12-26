@@ -99,6 +99,7 @@ nav.single button{display:none}
 <button data-mode="relation" data-value="网" data-type="変わった形">「网」が変わった三つの形</button>
 <button data-mode="relation" data-value="辵" data-type="変わった形">「辵」の元の形を比べる</button>
 <button data-mode="relation" data-value="又" data-type="変わる">「又」から「寸」「丑」へ</button>
+<button data-mode="relation" data-value="𠘨" data-type="省略形">「凧」「凰」の外側は何の省略形か</button>
 <button data-mode="relation" data-value="㐬">「流」の二つの「㐬」</button>
 <button data-mode="related" data-value="兔">関連字「兔」</button>
 <button data-mode="comment" data-value="？">疑問符のある註</button>
@@ -384,6 +385,14 @@ function renderRelations(q,out){
         title.append(first,alias+"は"+origin,second,shape+"が"+modifier+"変わった形");
         if(detail!=="勹（ホウ）とは別") detail="";
       }
+    }else if(kind==="省略形"){
+      title.append(first,"は"+prefix,second,"の"+(detail==="省略体"?"省略体":"省略形"));
+      if(detail==="省略体") detail="";
+    }else if(kind==="省略"){
+      if(prefix) title.append(prefix+"、");
+      if(detail==="さらに") title.append("さらに、");
+      title.append(second,"を省略して",first,"とした");
+      if(detail==="さらに") detail="";
     }else if(kind==="変える"){
       const how=detail==="少し"?"の字形を少し":detail==="一部"?"の字形の一部を":"の字形を";
       title.append(first,"は"+prefix,second,how+"変えたもの");
