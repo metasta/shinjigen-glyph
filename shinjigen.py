@@ -120,7 +120,7 @@ def split_note(note):
 
 
 VARIANT_TERMS = {"別体", "異体"}
-DIRECTED_FORMS = {"俗字", "本字", "原字", "略字"} | VARIANT_TERMS
+DIRECTED_FORMS = {"俗字", "本字", "原字", "略字", "古字"} | VARIANT_TERMS
 RELATIONS = {"別字", "通用", "混用"} | DIRECTED_FORMS
 SECTIONS = {
     "なりたち": "なりたち：", "意味": "意味：", "参考": "（参考）",
@@ -129,6 +129,9 @@ SECTIONS = {
 # 限定は原則として備考の語句を使う。離れた箇所をまとめた場合は両方を照合する。
 QUALIFIERS = {
     "-": (), "もと": ("もと",), "本来": ("本来",), "のち": ("のち",),
+    "のち、とされた": ("のちに", "古字とされた"),
+    "古くから、とされている": ("古くから", "古字とされている"),
+    "熟語「刀自」": ("【刀自】",),
     "教育漢字は異体字による": ("教育漢字は", "の異体字による"),
     "一説に、同じ字の異体": ("一説に、", "同じ字の異体"),
     "もと同義の異体字": ("もと同義の異体字",),
@@ -209,6 +212,31 @@ class Relation(NamedTuple):
     section: str
     page: int
     evidence: str
+
+
+def supports_koji(part, source, a, ga, b, gb, qualifier, index):
+    # 「筮」の角括弧には字形の説明が二つある。「巫」の古字は後者だけ。
+    if f"{gb}（{ga}は古字" in part:
+        return qualifier == "-"
+    body = re.sub(r"\(MJ[0-9]{6}\)|［[^］]*］", "", part)
+    if body.startswith(f"古字{ga}は"):
+        # 「古字庿は」の相手は、見出しで庿を古字として掲げる親字「廟」。
+        return (a == source and index[a].kind == "古字" and b == index[a].parent
+                and qualifier == "-")
+    if gb + "の古字" not in body:
+        return False
+    if "の古字である" in body:
+        return qualifier == "熟語「刀自」" and f"{gb}の古字である{ga}" in body
+    if "が独立して" in body:
+        return qualifier == "のち、とされた" and f"{ga}が独立して{gb}の古字" in body
+    if "古字とされている" in body:
+        return qualifier == "古くから、とされている" and f"{ga}が{gb}の古字" in body
+    # 「臤（堅の原字。一説に賢の古字とも…）」などは括弧の直前の部品が主語。
+    if "一説に" in body:
+        return qualifier == "一説に" and f"{ga}（" in body and f"一説に{gb}の古字" in body
+    if f"（{gb}の古字" in body:
+        return qualifier == "-" and f"{ga}（{gb}の古字" in body
+    return a == source and qualifier == ("もと" if "もと、" in body else "-")
 
 
 def supports_honji(part, source, a, ga, b, gb, qualifier, index):
@@ -368,7 +396,8 @@ def supports_pair(part, source, kind, entries):
 def valid_unlisted(glyph, listed):
     if glyph in listed:
         return False
-    if glyph in {"［后の口を除いた部分］", "与［下の横画が右の縦画を突き抜けない形］",
+    if glyph in {"［左右に向かい合う二つの形の下に廾を置いた字］",
+                 "［后の口を除いた部分］", "与［下の横画が右の縦画を突き抜けない形］",
                  "［家の古い字形の下部］", "［イ。上から横画、中央に縦画のある「口」、「冖」、「又」］"}:
         return True
     if re.fullmatch(r"※\([^)]+\)|［[^］]+形］", glyph):
@@ -432,7 +461,10 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
                     continue
                 if any(n == "-" and glyph not in part for n, glyph in endpoints):
                     continue
-                if kind == "本字":
+                if kind == "古字":
+                    if not supports_koji(part, source, a, ga, b, gb, qualifier, index):
+                        continue
+                elif kind == "本字":
                     if not supports_honji(part, source, a, ga, b, gb, qualifier, index):
                         continue
                 elif kind == "俗字":

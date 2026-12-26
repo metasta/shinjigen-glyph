@@ -285,8 +285,8 @@ class DatabaseTest(unittest.TestCase):
     def test_relations(self):
         records = sj.read_relations(self.rows)
         self.assertEqual(len(records), len(set(records)))
-        self.assertEqual(len(records), 807)
-        self.assertEqual(len({r[:6] for r in records}), 736)
+        self.assertEqual(len(records), 819)
+        self.assertEqual(len({r[:6] for r in records}), 748)
         self.assertEqual({r.relation for r in records}, sj.RELATIONS)
         for r in records:
             self.assertIn(r.evidence, sj.split_note(self.index[r.source_number].note)[0])
@@ -585,6 +585,34 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual(pairs("鴈", "異体"), [("雁", "鴈", "もと同義の異体字", "8944")])
         self.assertEqual(pairs("戸", "異体"), [("［后の口を除いた部分］", "戸", "-", "969")])
 
+    def test_koji_coverage(self):
+        notes = {r.number: sj.split_note(r.note)[0] for r in self.rows}
+        sources = {n for n, note in notes.items() if "古字" in note}
+        self.assertEqual((len(sources), sum(v.count("古字") for v in notes.values())), (16, 17))
+        hits = sj.find_relations(self.rows, sj.read_relations(self.rows), relation="古字")
+        self.assertEqual(len(hits), 12)
+        self.assertEqual({r.source_number for r in hits}, sources - {"400", "615", "5505", "7879"})
+        headings = {(r.number, r.parent) for r in self.rows if r.kind == "古字"}
+        self.assertEqual(len(headings), 95)
+        self.assertEqual(headings & {(r.subject, r.object) for r in hits}, {("2223", "2222")})
+
+    def test_koji_search(self):
+        records = sj.read_relations(self.rows)
+
+        def search(key):
+            return sj.find_relations(self.rows, records, key, "古字")
+
+        self.assertEqual(search("MJ031644"), search("115"))
+        self.assertEqual(search("114"), [])
+        self.assertEqual(search("MJ035254"), search("絶"))
+        self.assertEqual(search("巫")[0].subject_glyph, "［左右に向かい合う二つの形の下に廾を置いた字］")
+        self.assertEqual(search("筮"), [])
+        self.assertEqual([(r.subject, r.object, r.qualifier) for r in search("婦")],
+                         [("7857", "1694", "熟語「刀自」")])
+        self.assertEqual({(r.subject_glyph, r.relation, r.qualifier) for r in
+                          sj.find_relations(self.rows, records, "賢")},
+                         {("臤", "原字", "一説に"), ("臤", "古字", "一説に")})
+
     def test_invalid_relations(self):
         header = "\t".join(sj.Relation._fields[:-1]) + "\n"
         def line(fields):
@@ -597,6 +625,15 @@ class DatabaseTest(unittest.TestCase):
                 valid + valid, valid.replace("137", "99999"), valid.replace("仙", "僊"),
                 valid.replace("俗字", "未定義"), valid.replace("もと", "不明"),
                 valid.replace("45", "79"), valid.replace("意味", "参考"),
+                line("401 䑑 古字 400 僕 - 400 なりたち 80"),
+                line("5507 礼 古字 5505 礼 - 5505 なりたち 717"),
+                line("74 弍 古字 7879 弐 - 7879 なりたち 956"),
+                line("999 呈 古字 4764 狂 もと 998 なりたち 173"),
+                line("- 臤 古字 7915 賢 - 1430 なりたち 220"),
+                line("- 臤 古字 1430 堅 一説に 1430 なりたち 220"),
+                line("3230 𣃔 古字 6045 絶 - 3230 なりたち 451"),
+                line("- ［竹の下に巫の古字を置いた形］ 古字 2066 巫 - 5803 なりたち 752"),
+                line("5803 筮 古字 2066 巫 - 5803 なりたち 752"),
                 line("1703 婿 別体 1704 壻 - 1703 なりたち 260"),
                 line("1931 屋 異体 1830 室 - 1931 なりたち 296"),
                 line("1285 厳 異体 - 吅 一説に 1285 なりたち 198"),
