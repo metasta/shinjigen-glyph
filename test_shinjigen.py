@@ -152,12 +152,35 @@ class DatabaseTest(unittest.TestCase):
                 key,
             )
 
-    def test_input_note_separator(self):
-        # 原典からの抜粋と入力者註を区切る。5085「疏」では区切りが抜けていた。
+    def test_input_note_format(self):
         for r in self.rows:
-            prefix, marker, _ = r.note.partition("入力者註：")
-            if marker and prefix:
+            prefix, marker, comment = r.note.partition("入力者註：")
+            if not marker:
+                continue
+            # 5085「疏」では抜粋と註の区切りが抜けていた。
+            if prefix:
                 self.assertTrue(prefix.endswith(";"), r.number)
+            self.assertNotIn(marker, comment, r.number)
+            self.assertNotIn(";", comment, r.number)
+            self.assertTrue(comment.endswith("。"), r.number)
+            self.assertFalse(comment.startswith("正確には"), r.number)
+            if "？" in comment:
+                self.assertRegex(comment, r"旧註では「.+？」と提案している。$", r.number)
+
+    def test_input_note_observations(self):
+        # 同じ部品でも字ごとに突き出る画や比較対象が異なる。
+        for number in ("6292", "6589"):
+            self.assertIn("どちらも左の縦画を越えて左に突き出ない", self.index[number].note)
+        for number in ("1753", "7261", "7936"):
+            self.assertIn("中の横画だけが左の縦画を越えて左に突き出る", self.index[number].note)
+        for number in ("606", "3293", "3432", "3433", "3442", "4385", "5867"):
+            self.assertIn("二本とも右の縦画から離れている", self.index[number].note)
+        self.assertIn("「儿」の下にある横画", self.index["8502"].note)
+        self.assertIn("「儿」の右脚が上にはねる", self.index["8540"].note)
+
+    def test_related_character_search(self):
+        for glyph, number in (("兔", "468"), ("叱", "947")):
+            self.assertIn(self.index[number], sj.find(self.rows, glyph, note=True))
 
     def test_chu_glyph(self):
         # 925ページ。「註」の「主」は縦画が上の横画をまっすぐ貫く。
