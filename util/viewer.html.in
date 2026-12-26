@@ -46,6 +46,7 @@ mark{background:#ffe29b;color:inherit;border-radius:2px}
 .fact h2 a{display:inline-block;white-space:nowrap;text-decoration:none;border-bottom:1px solid;line-height:1.4}
 .fact .glyph{font-size:24px;line-height:1.2}
 .fact .citation{padding:12px 16px;overflow-wrap:anywhere}
+.unlisted{padding:8px 16px 0;font-size:14px;color:var(--muted)}
 .citation+.citation{border-top:1px solid var(--rule)}
 .citation small{display:block;margin-bottom:3px}
 nav.single button{display:none}
@@ -83,7 +84,8 @@ nav.single button{display:none}
 <button>弁</button><button>2692'</button><button>MJ023112</button><button>U+8AAA</button>
 <button data-mode="source" data-value="陜 別字">底本で「陜」「別字」</button>
 <button data-mode="comment" data-value="酉 はね">註で「酉」「はね」</button>
-<button data-mode="relation" data-value="">字形間の関係（試験）</button>
+<button data-mode="relation" data-value="">字形間の関係</button>
+<button data-mode="relation" data-value="陜">「陜」の別字</button>
 <button data-mode="related" data-value="兔">関連字「兔」</button>
 <button data-mode="comment" data-value="？">疑問符のある註</button>
 <button data-mode="key" data-value="--------">MJ未記載</button>
@@ -102,7 +104,7 @@ const fields = {
   source:["例　陜 別字","底本の抜粋・要約を検索します。空白で区切ると、すべての語を含む行に絞れます。"],
   comment:["例　酉 はね","入力者の観察や提案を検索します。空白で区切ると、すべての語を含む行に絞れます。"],
   related:["例　兔、叱","入力者註に「関連字」として明記した字で引きます。空欄で一覧を表示します。"],
-  relation:["漢字・番号で絞り込み（例　汩）","試験採録した関係だけを表示します。二字のどちらからでも検索できます。下線のある字から見出しを開けます。"],
+  relation:["漢字・番号で絞り込み（例　汩）","「別字」は備考全件を調査し、ほかの関係は試験採録しています。二字のどちらからも引けます。"],
   page:["本文ページ（例 643）","本文のページ番号を半角数字で入力してください。"]
 };
 const byParent = new Map(), notes = new Map(), references = new Map();
@@ -117,13 +119,14 @@ for(const row of data){
 for(const name of new Set(data.map(r=>r[5]))) $("kind").add(new Option(name,name));
 // 同じ関係を別の項目でも説明しているときは、出典をまとめて表示する。
 const facts=new Map(), partners=new Map();
-for(const [a,,kind,b,,qualifier,source,section,page,evidence] of relations){
-  const key=[a,kind,b,qualifier].join("/");
-  if(!facts.has(key)) facts.set(key,{a,b,kind,qualifier,sources:[]});
+for(const [a,ga,kind,b,gb,qualifier,source,section,page,evidence] of relations){
+  const key=JSON.stringify([a,kind,b,gb,qualifier]);
+  if(!facts.has(key)) facts.set(key,{a,b,gb,kind,qualifier,sources:[]});
   facts.get(key).sources.push({source,section,page,evidence});
-  for(const [n,other] of [[a,b],[b,a]]){
+  for(const [n,other,glyph] of [[a,b,gb],[b,a,ga]]){
+    if(n==="-") continue;
     if(!partners.has(n)) partners.set(n,new Set());
-    partners.get(n).add(other);
+    partners.get(n).add(other==="-"?unlistedLabel(glyph):other+"「"+glyph+"」");
   }
 }
 for(const type of new Set(relations.map(r=>r[2]))) $("type").add(new Option(type,type));
@@ -221,8 +224,9 @@ function showNote(line,n,raw,mode,terms){
 }
 function alternatives(out,q,mode){
   if(!q || mode!=="key") return;
-  for(const [target,name] of [["related","関連字"],["note","備考全体"]]){
-    const count=data.filter(r=>matches(r,q,target,"",[])).length;
+  for(const [target,name] of [["related","関連字"],["relation","字形間の関係"],["note","備考全体"]]){
+    const count=target==="relation" ? relationHits(q,"").length :
+      data.filter(r=>matches(r,q,target,"",[])).length;
     if(!count) continue;
     const b=document.createElement("button");
     b.textContent=name+"で検索（"+count+"件）";
@@ -240,26 +244,54 @@ function entryLink(n){
   link.append(n+"「",glyph,"」");
   return link;
 }
+function unlistedLabel(glyph){
+  return glyph.startsWith("※(")?glyph:"「"+glyph+"」";
+}
+function relationHits(q,type){
+  return [...facts.values()].filter(f=>{
+    if(type && f.kind!==type) return false;
+    if(matches(references.get(f.a),q,"key","",[])) return true;
+    if(f.b!=="-") return matches(references.get(f.b),q,"key","",[]);
+    if(q===f.gb) return true;
+    if([...f.gb].length!==1) return false;
+    const code=q.toUpperCase();
+    if(code==="U+"+f.gb.codePointAt(0).toString(16).toUpperCase()) return true;
+    return /^MJ[0-9]{6}$/.test(code) && f.sources.some(s=>s.evidence.includes(f.gb+"("+code+")"));
+  });
+}
+function paginate(total,summary,unit){
+  if(start>=total) start=0;
+  const end=Math.min(start+limit,total);
+  $("summary").textContent=summary+(total>limit?"　"+(start+1)+"–"+end+unit:"");
+  $("previous").disabled=start===0;
+  $("next").disabled=end>=total;
+  $("summary").parentElement.classList.toggle("single",total<=limit);
+  return end;
+}
 function renderRelations(q,out){
-  const type=$("type").value;
-  const hits=[...facts.values()].filter(f=>
-    (!type || f.kind===type) && [f.a,f.b].some(n=>matches(references.get(n),q,"key","",[])));
+  const hits=relationHits(q,$("type").value);
   const count=hits.reduce((sum,f)=>sum+f.sources.length,0);
-  $("summary").textContent="関係 "+hits.length+"件 ／ 出典別 "+count+"件";
-  $("summary").parentElement.classList.add("single");
-  if(!hits.length) part(out,"note","試験採録の範囲に該当する関係がありません。検索語や関係の種類を変えてください。");
-  for(const {a,b,kind,qualifier,sources} of hits){
+  const end=paginate(hits.length,"関係 "+hits.length+"件 ／ 出典別 "+count+"件","件目");
+  if(!hits.length) part(out,"note","採録した関係に該当するものがありません。「底本の記述」でも検索できます。");
+  for(const {a,b,gb,kind,qualifier,sources} of hits.slice(start,end)){
     const card=document.createElement("article");
     card.className="fact";
     const title=document.createElement("h2");
-    const prefix=qualifier==="-"?"":qualifier;
+    const prefix=["もと","本来","のち"].includes(qualifier)?qualifier:"";
+    const second=b==="-"?unlistedLabel(gb):entryLink(b);
     if(kind==="俗字" || kind==="本字"){
-      title.append(entryLink(a),"は"+prefix,entryLink(b),"の"+kind);
+      title.append(entryLink(a),"は"+prefix,second,"の"+kind);
     }else{
       const phrase={別字:"別字",通用:"通用する",混用:"混用される"}[kind];
-      title.append(entryLink(a),"と",entryLink(b),"は"+prefix+phrase);
+      title.append(entryLink(a),"と",second,"は"+prefix+phrase);
+      if(qualifier!=="-" && !prefix){
+        const text=qualifier==="説文では"?"『説文』の説":qualifier;
+        title.append("（"+text+"）");
+      }
     }
     card.append(title);
+    if(b==="-") part(card,"unlisted",gb.startsWith("※(")?
+      "相手字は備考の字形説明で示しています。":unlistedLabel(gb)+"には独立した検字番号がありません。");
     for(const {source,section,page,evidence} of sources){
       const block=part(card,"citation","");
       const cite=document.createElement("small");
@@ -283,12 +315,8 @@ function render(){
   if(mode==="relation") return renderRelations(q,out);
   const hits=data.filter(row=>matches(row,q,mode,kind,terms));
   const numbers=new Set(hits.map(r=>r[0])), parents=[...new Set(hits.map(r=>r[4]))];
-  if(start>=parents.length) start=0;
-  const end=Math.min(start+limit,parents.length);
-  $("summary").textContent=hits.length.toLocaleString("ja")+"件一致 ／ "+parents.length.toLocaleString("ja")+"組"+(end?"　"+(start+1)+"–"+end+"組目":"");
-  $("previous").disabled=start===0;
-  $("next").disabled=end>=parents.length;
-  $("summary").parentElement.classList.toggle("single",parents.length<=limit);
+  const end=paginate(parents.length,hits.length.toLocaleString("ja")+"件一致 ／ "+
+    parents.length.toLocaleString("ja")+"組","組目");
   if(!hits.length){
     part(out,"note","該当する字形がありません。検索対象や種別をご確認ください。");
     alternatives(out,q,mode);
@@ -315,7 +343,7 @@ function render(){
         const link=document.createElement("a");
         link.className="relation-link";
         link.href=fragment(n,"relation");
-        link.textContent=[...partners.get(n)].map(id=>id+"「"+references.get(id)[3]+"」").join("・")+"との関係を見る";
+        link.textContent=[...partners.get(n)].join("・")+"との関係を見る";
         line.querySelector(".note").append(link);
       }
     }
