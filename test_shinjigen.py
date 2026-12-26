@@ -118,6 +118,15 @@ class DatabaseTest(unittest.TestCase):
                 key,
             )
 
+    def test_ku_glyph(self):
+        # 983ページ。8125のつくりは「句」。意味欄にも「音符句」とある。
+        for key in ("軥", "U+8EE5", "MJ025574"):
+            self.assertEqual(
+                [(r.number, r.mj, r.ucs, r.glyph) for r in sj.find(self.rows, key)],
+                [("8125", "MJ025574", "U+8EE5", "軥")],
+                key,
+            )
+
     def test_hei_glyph(self):
         # 1,018ページ。「邴」の見出しでは「丙」の中央の画が上で細い。
         for key in ("邴", "U+90B4", "MJ026269"):
