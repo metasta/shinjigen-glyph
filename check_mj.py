@@ -6,7 +6,7 @@ import unicodedata
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
-from shinjigen import load
+from shinjigen import load, split_note
 
 
 def read_mj(path):
@@ -31,7 +31,7 @@ def read_mj(path):
 
 def note_references(note):
     # 抜粋では半角の開き括弧の直前の字を照合する。入力者註には別の候補や部品の番号もある。
-    source, _, comment = note.partition("入力者註：")
+    source, comment = split_note(note)
     for glyph, mj in re.findall(r"(.[\U000E0100-\U000E01EF]?)\((MJ[0-9]+)", source):
         yield mj, glyph
     for mj in re.findall(r"MJ[0-9]+", comment):

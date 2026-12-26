@@ -248,6 +248,40 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual(sj.find(self.rows, "豨の別体字", note=True)[0].number, "4783")
         self.assertEqual(sj.find(self.rows, "99999"), [])
 
+    def test_note_scopes(self):
+        for mode, count in [("source", 2234), ("comment", 426), ("related", 2)]:
+            self.assertEqual(len(sj.find(self.rows, "", mode=mode)), count)
+        for r in self.rows:
+            source, comment = sj.split_note(r.note)
+            self.assertNotIn("入力者註：", source)
+            self.assertFalse(source.endswith(";"))
+            parts = [source, "入力者註：" + comment if comment else ""]
+            self.assertEqual(";".join(filter(None, parts)), r.note, r.number)
+
+        for mode, key, expected in [
+            ("note", "兔", ["468", "8300"]), ("source", "兔", ["8300"]),
+            ("comment", "兔", ["468"]), ("related", "兔", ["468"]),
+            ("related", "叱", ["947"]), ("related", "逸", []),
+            ("source", "陜 別字", ["8882"]),
+            ("comment", "中の横画だけ　「凡」", ["1753", "7261", "7936"]),
+            ("comment", "趙 中の横画だけ", []), ("source", "趙 中の横画だけ", []),
+        ]:
+            self.assertEqual([r.number for r in sj.find(self.rows, key, mode=mode)],
+                             expected, (mode, key))
+
+    def test_search_filters(self):
+        hits = sj.find(self.rows, "酉 はね", mode="comment")
+        self.assertEqual([r.number for r in hits], ["8489", "8503", "8508", "8540", "8543", "9522"])
+        self.assertEqual(sj.find(self.rows, "瓣", kind="親字"), [])
+        self.assertEqual(sj.find(self.rows, "瓣", kind="旧字"), sj.find(self.rows, "弁"))
+        self.assertEqual(sj.find(self.rows, "643", mode="page"),
+                         [r for r in self.rows if r.page == 643])
+        rows = sj.find(self.rows, "「月」 二本とも 離れている", mode="comment", kind="俗字")
+        self.assertEqual([r.number for r in rows], ["4385"])
+        self.assertEqual(sj.find(self.rows, "「月」 二本とも 離れている",
+                                 mode="comment", kind="俗字", group=True),
+                         sj.find(self.rows, "4385"))
+
     def test_invalid_lines(self):
         for before, after in [("一", "二"), ("親字", "親字 "), ("MJ006294", "MJ1"),
                               ("親字", "別体"), ("一", "一二"), ("親字\t", "親字")]:

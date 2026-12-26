@@ -113,12 +113,38 @@ def load(root=ROOT):
     return rows
 
 
-def find(rows, key, note=False):
+def split_note(note):
+    source, _, comment = note.partition("入力者註：")
+    return source.removesuffix(";"), comment
+
+
+def matches(row, key, mode, terms):
+    if mode == "key":
+        return (key == row.number or key.upper() in (row.mj, row.ucs)
+                or key in (row.glyph, row.glyph[0]))
+    if mode == "page":
+        return str(row.page) == key
+    if mode == "note":
+        return key in row.note
+    source, comment = split_note(row.note)
+    if mode == "related":
+        return any(not key or key == glyph
+                   for glyph in re.findall(r"関連字「([^」]+)」", comment))
+    if mode in ("source", "comment"):
+        text = source if mode == "source" else comment
+        return bool(text) and all(term in text for term in terms)
+    raise ValueError(f"検索対象が不正 {mode!r}")
+
+
+def find(rows, key, note=False, *, mode="key", kind=None, group=False):
+    # 従来の find(rows, key, note=True) は空白も含めて部分一致で検索する。
     if note:
-        return [r for r in rows if key in r.note]
-    parents = {r.parent for r in rows
-               if key == r.number or key.upper() in (r.mj, r.ucs)
-               or key in (r.glyph, r.glyph[0])}
+        mode = "note"
+    terms = key.split()
+    hits = [r for r in rows if (not kind or kind == r.kind) and matches(r, key, mode, terms)]
+    if mode != "key" and not group:
+        return hits
+    parents = {r.parent for r in hits}
     return [r for r in rows if r.parent in parents]
 
 
@@ -175,13 +201,28 @@ def main():
     commands.add_parser("check", help="全行を検査")
     commands.add_parser("build", help="build/ に HTML、TSV と SQLite を生成")
     query = commands.add_parser("find", help="検字番号・MJ文字図形名・UCS・漢字で親字と異体字を検索")
-    query.add_argument("key", help="検索する値")
-    query.add_argument("--note", action="store_true", help="備考の部分一致で該当行だけを表示")
+    query.add_argument("key", nargs="?", help="検索語。底本の記述・入力者註・関連字は省略すると一覧")
+    target = query.add_mutually_exclusive_group()
+    target.add_argument("--note", dest="mode", action="store_const", const="note",
+                        help="備考全体から文字列を検索")
+    target.add_argument("--source", dest="mode", action="store_const", const="source",
+                        help="底本の記述を検索（空白区切りで全語一致）")
+    target.add_argument("--comment", dest="mode", action="store_const", const="comment",
+                        help="入力者註を検索（空白区切りで全語一致）")
+    target.add_argument("--related", dest="mode", action="store_const", const="related",
+                        help="入力者註に明記した関連字で検索")
+    target.add_argument("--page", dest="mode", action="store_const", const="page",
+                        help="本文ページで検索")
+    query.set_defaults(mode="key")
+    query.add_argument("--kind", choices=sorted(KINDS), help="一致する行を種別で絞り込む")
+    query.add_argument("--group", action="store_true", help="同じ親字の行も表示（漢字・番号では常に表示）")
     args = parser.parse_args()
     try:
         rows = load()
         if args.command == "find":
-            hits = find(rows, args.key, args.note)
+            if args.key is None and args.mode in ("key", "note", "page"):
+                query.error("検索語を指定してください")
+            hits = find(rows, args.key or "", mode=args.mode, kind=args.kind, group=args.group)
             write_tsv(hits, sys.stdout)
             return 0 if hits else 1
         if args.command == "build":
