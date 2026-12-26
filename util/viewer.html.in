@@ -19,7 +19,8 @@ button,select{cursor:pointer}
 button:hover:not(:disabled),button:focus-visible{border-color:var(--jade);color:var(--jade);background:#edf4ee}
 button:disabled{opacity:.45;cursor:default}
 input{flex:1;min-width:220px}
-.examples{margin:10px 0 24px;gap:8px}
+#hint{margin:8px 0 0;font-size:14px}
+.examples{margin:10px 0 20px;gap:8px}
 .examples button{padding:2px 9px;font-size:14px;background:transparent}
 nav{padding:12px 0;border-top:1px solid var(--rule)}
 nav button{padding:4px 14px}
@@ -31,7 +32,12 @@ article{margin-bottom:16px;background:#fff;border:1px solid var(--rule);border-t
 .glyph{text-align:center;font-size:40px;line-height:1.4}
 .kind{font-weight:600;color:var(--jade)}
 .code,.num{font:14px/1.55 ui-monospace,monospace;overflow-wrap:anywhere}
-.note{font-size:15px;overflow-wrap:anywhere}
+.note{font-size:15px;overflow-wrap:anywhere;min-width:0}
+.note>div+div{margin-top:6px}
+.label{font-size:12px;font-weight:600;padding:2px 5px;margin-right:6px;white-space:nowrap;border-radius:3px;color:#30574c;background:#dfeee7}
+.comment .label{color:#823a24;background:#f8e6dc}
+mark{background:#ffe29b;color:inherit;border-radius:2px}
+#results>button{margin:10px 8px 0 0;font-size:14px}
 .place{display:block;font-size:12px}
 .hit{box-shadow:inset 4px 0 #bc4b32}
 @media(max-width:680px){
@@ -40,10 +46,13 @@ article{margin-bottom:16px;background:#fff;border:1px solid var(--rule);border-t
  .note{grid-column:1/-1}
  .note:empty{display:none}
  .filters input{flex-basis:100%;min-width:0}
- .filters select{flex:1;padding:7px 4px}
+ .filters select{flex:1;padding:7px 4px;min-width:0}
+ .filters{gap:6px}
+ #reset{padding:7px 8px}
  .glyph{font-size:33px}
  .num,.code{font-size:13px}
  #summary{flex-basis:100%}
+ nav.single button{display:none}
 }
 </style>
 <main>
@@ -53,14 +62,18 @@ article{margin-bottom:16px;background:#fff;border:1px solid var(--rule);border-t
 <p>親字ごとに掲出字形をまとめました。表示はフォントによって変わります。字形の区別にはMJ文字図形名と註をご覧ください。</p>
 </header>
 <div class="filters">
-<input type="search" id="query" aria-label="検索語" placeholder="漢字、検字番号、MJ文字図形名、UCS" autocomplete="off">
-<select id="mode" aria-label="検索対象"><option value="key">漢字・番号</option><option value="note">備考の部分一致</option><option value="page">本文ページ</option></select>
+<input type="search" id="query" aria-label="検索語" aria-describedby="hint" placeholder="漢字、検字番号、MJ文字図形名、UCS" autocomplete="off">
+<select id="mode" aria-label="検索対象"><option value="key">漢字・番号</option><option value="note">備考全体</option><option value="source">底本の記述</option><option value="comment">入力者註</option><option value="related">関連字</option><option value="page">本文ページ</option></select>
 <select id="kind" aria-label="種別"><option value="">すべての種別</option></select>
 <button id="reset">クリア</button>
 </div>
+<p id="hint"></p>
 <div class="examples"><small>検索例</small>
 <button>弁</button><button>2692'</button><button>MJ023112</button><button>U+8AAA</button>
-<button data-mode="note" data-value="？">疑問符のある註</button>
+<button data-mode="source" data-value="陜 別字">底本で「陜」「別字」</button>
+<button data-mode="comment" data-value="酉 はね">註で「酉」「はね」</button>
+<button data-mode="related" data-value="兔">関連字「兔」</button>
+<button data-mode="comment" data-value="？">疑問符のある註</button>
 <button data-mode="key" data-value="--------">MJ未記載</button>
 </div>
 <nav><span id="summary" role="status"></span><button id="previous">前へ</button><button id="next">次へ</button></nav>
@@ -70,18 +83,35 @@ article{margin-bottom:16px;background:#fff;border:1px solid var(--rule);border-t
 "use strict";
 const data = /*ENTRIES*/[];
 const $ = id => document.getElementById(id);
-const byParent = new Map();
+const fields = {
+  key:["漢字、検字番号、MJ文字図形名、UCS","完全一致で検索します。見出しにない字は「関連字」や「備考全体」でも探せます。"],
+  note:["備考に含まれる語句","底本の記述と入力者註をまとめて検索します。空白も検索語に含めます。"],
+  source:["例　陜 別字","底本の抜粋・要約を検索します。空白で区切ると、すべての語を含む行に絞れます。"],
+  comment:["例　酉 はね","入力者の観察や提案を検索します。空白で区切ると、すべての語を含む行に絞れます。"],
+  related:["例　兔、叱","入力者註に「関連字」として明記した字で引きます。空欄で一覧を表示します。"],
+  page:["本文ページ（例 643）","本文のページ番号を半角数字で入力してください。"]
+};
+const byParent = new Map(), notes = new Map();
 for(const row of data){
   if(!byParent.has(row[4])) byParent.set(row[4], []);
   byParent.get(row[4]).push(row);
+  const [source,comment=""]=row[6].split("入力者註：");
+  notes.set(row[0],{source:source.replace(/;$/,""),comment});
 }
 for(const name of new Set(data.map(r=>r[5]))) $("kind").add(new Option(name,name));
 const limit = 30;
 let start = 0;
-function matches([n,m,u,g,p,k,t,page],q,mode,kind){
+function matches([n,m,u,g,p,k,t,page],q,mode,kind,terms){
   if(kind && k!==kind) return false;
+  const note=notes.get(n);
+  if(mode==="source" || mode==="comment"){
+    return note[mode] && terms.every(term=>note[mode].includes(term));
+  }
+  if(mode==="related"){
+    return [...note.comment.matchAll(/関連字「([^」]+)」/g)].some(match=>!q || q===match[1]);
+  }
+  if(mode==="note") return t && t.includes(q);
   if(!q) return true;
-  if(mode==="note") return t.includes(q);
   if(mode==="page") return String(page)===q;
   return n===q || m===q.toUpperCase() || u===q.toUpperCase() || g===q || [...g][0]===q;
 }
@@ -92,9 +122,65 @@ function part(container,cls,text){
   container.append(el);
   return el;
 }
+function appendText(container,text,terms){
+  const ranges=[];
+  for(const term of terms){
+    for(let i=text.indexOf(term);i>=0;i=text.indexOf(term,i+term.length)){
+      let end=i+term.length;
+      // 基底文字だけを検索しても異体字セレクタは同じ要素に残す。
+      const next=text.codePointAt(end);
+      if(next>=0xE0100 && next<=0xE01EF) end+=2;
+      ranges.push([i,end]);
+    }
+  }
+  let offset=0;
+  for(const [i,end] of ranges.sort((a,b)=>a[0]-b[0])){
+    if(end<=offset) continue;
+    if(i>offset) container.append(text.slice(offset,i));
+    const mark=document.createElement("mark");
+    mark.textContent=text.slice(Math.max(offset,i),end);
+    container.append(mark);
+    offset=end;
+  }
+  container.append(text.slice(offset));
+}
+function showNote(line,n,raw,mode,terms){
+  const box=part(line,"note","");
+  if(!raw) return;
+  const note=notes.get(n);
+  // 「入力者註：」の見出しや区切りを含む検索では元の文字列を表示する。
+  if(mode==="note" && terms.some(term=>!note.source.includes(term) && !note.comment.includes(term))){
+    appendText(box,raw,terms);
+    return;
+  }
+  for(const key of ["source","comment"]){
+    if(!note[key]) continue;
+    const block=part(box,key,"");
+    const label=document.createElement("span");
+    label.className="label";
+    label.textContent=key==="source"?"底本":"入力者註";
+    block.append(label);
+    const active=mode==="note" || mode===key || (mode==="related" && key==="comment");
+    appendText(block,note[key],active?terms:[]);
+  }
+}
+function alternatives(out,q,mode){
+  if(!q || mode!=="key") return;
+  for(const [target,name] of [["related","関連字"],["note","備考全体"]]){
+    const count=data.filter(r=>matches(r,q,target,"",[])).length;
+    if(!count) continue;
+    const b=document.createElement("button");
+    b.textContent=name+"で検索（"+count+"件）";
+    b.onclick=()=>setQuery(q,target);
+    out.append(b);
+  }
+}
 function render(){
-  const q=$("query").value.trim(), mode=$("mode").value, kind=$("kind").value;
-  const hits=data.filter(row=>matches(row,q,mode,kind));
+  const mode=$("mode").value, kind=$("kind").value;
+  const q=mode==="note"?$("query").value:$("query").value.trim();
+  const terms=q ? (mode==="comment" || mode==="source" ? q.split(/\s+/) : [q]) : [];
+  [$("query").placeholder,$("hint").textContent]=fields[mode];
+  const hits=data.filter(row=>matches(row,q,mode,kind,terms));
   const numbers=new Set(hits.map(r=>r[0])), parents=[...new Set(hits.map(r=>r[4]))];
   const out=$("results");
   out.replaceChildren();
@@ -102,11 +188,16 @@ function render(){
   $("summary").textContent=hits.length.toLocaleString("ja")+"件一致 ／ "+parents.length.toLocaleString("ja")+"組"+(end?"　"+(start+1)+"–"+end+"組目":"");
   $("previous").disabled=start===0;
   $("next").disabled=end>=parents.length;
-  if(!hits.length) part(out,"note","該当する字形がありません。検索対象や種別をご確認ください。");
+  $("summary").parentElement.classList.toggle("single",parents.length<=limit);
+  if(!hits.length){
+    part(out,"note","該当する字形がありません。検索対象や種別をご確認ください。");
+    alternatives(out,q,mode);
+  }
   for(const parent of parents.slice(start,end)){
     const group=document.createElement("article");
     for(const [n,m,u,g,p,k,t,page] of byParent.get(parent)){
-      const line=part(group,"entry"+((q||kind)&&numbers.has(n)?" hit":""),"");
+      const hit=numbers.has(n);
+      const line=part(group,"entry"+(hit && (q||kind||mode!=="key")?" hit":""),"");
       part(line,"glyph",g==="-"?"□":g);
       const num=part(line,"num",n);
       part(num,"place",page+"頁");
@@ -114,7 +205,7 @@ function render(){
       const code=part(line,"code",m);
       const vs=[...g][1];
       part(code,"code",u+(vs?" U+"+vs.codePointAt(0).toString(16).toUpperCase():""));
-      part(line,"note",t);
+      showNote(line,n,t,mode,hit?terms:[]);
     }
     out.append(group);
   }
@@ -124,11 +215,10 @@ function setQuery(q,mode){
   $("mode").value=mode;
   $("kind").value="";
   $("query").value=q;
-  $("query").placeholder={key:"漢字、検字番号、MJ文字図形名、UCS",note:"備考に含まれる語句",page:"本文ページ（例 643）"}[mode];
   refresh();
 }
 $("query").oninput=refresh;
-$("mode").onchange=()=>setQuery("",$("mode").value);
+$("mode").onchange=refresh;
 $("kind").onchange=refresh;
 $("reset").onclick=()=>setQuery("","key");
 $("previous").onclick=()=>{start-=limit;render()};
