@@ -245,6 +245,9 @@ def supports_kawari(body, source, a, ga, gb, qualifier):
     if qualifier not in {"-", "誤り", "さらに"}:
         return False
     if qualifier == "-":
+        # 「殺」では括弧の前の図が変化後の形。括弧内の二つ目の図が㣇に当たる。
+        if re.search(re.escape(ga) + r"（＝［[^］]+］。［[^］]+］＝" + re.escape(gb) + "の変わった形）", body):
+            return True
         if (f"{ga}は{gb}の変わった形" in body or f"{ga}（{gb}の変わった形" in body
                 or f"{ga}はその［＝{gb}の］変わった形" in body
                 or f"{gb}の変わった形の{ga}とから成る" in body):
