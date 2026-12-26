@@ -120,7 +120,7 @@ def split_note(note):
 
 
 VARIANT_TERMS = {"別体", "異体", "異形"}
-CHANGE_TERMS = {"変形", "くずれ", "もとの字"}
+CHANGE_TERMS = {"変形", "くずれ", "もとの字", "変わった形"}
 DIRECTED_FORMS = ({"俗字", "本字", "原字", "略字", "古字", "正字", "誤字", "原形", "古い字形"}
                   | VARIANT_TERMS | CHANGE_TERMS)
 RELATIONS = {"別字", "通用", "混用"} | DIRECTED_FORMS
@@ -131,6 +131,7 @@ SECTIONS = {
 # 限定は原則として備考の語句を使う。離れた箇所をまとめた場合は両方を照合する。
 QUALIFIERS = {
     "-": (), "もと": ("もと",), "本来": ("本来",), "のち": ("のち",),
+    "誤り": ("誤り変わった形",), "さらに": ("さらに変わった形",), "＝刀": ("＝刀は変わった形",),
     "古い形の誤写": ("の古い形を", "くずれた字形によって誤写"),
     "もとの字形": ("がもとの字形",), "熟語「騈鄰」": ("【騈鄰】",),
     "変形したものという": ("の変形したものという",), "にくづき": ("（にくづき）",),
@@ -228,8 +229,31 @@ class Relation(NamedTuple):
     evidence: str
 
 
+def supports_kawari(body, source, a, ga, gb, qualifier):
+    # 「兟」の別説と「利」の刂に添えた「＝刀」。
+    if qualifier == "一説に":
+        return a == source and f"一説に、{gb}の変わった形という" in body
+    if qualifier == "＝刀":
+        return f"{gb}（{ga}＝刀は変わった形" in body
+    if qualifier not in {"-", "誤り", "さらに"}:
+        return False
+    if qualifier == "-":
+        if (f"{ga}は{gb}の変わった形" in body or f"{ga}（{gb}の変わった形" in body
+                or f"{gb}の変わった形の{ga}とから成る" in body):
+            return True
+
+    # B（Aはその変わった形）。途中の説明は同じ括弧内に限る。
+    # 「孰」の二組を混同せず、「咅」では中間の形を次の変化の起点にする。
+    modifier = "" if qualifier == "-" else qualifier
+    pattern = (re.escape(gb) + r"（(?:[^（）]*[。、]|［中略］)?" + re.escape(ga)
+               + "は(?:その)?" + modifier + "変わった形")
+    return re.search(pattern, body) is not None
+
+
 def supports_change(part, source, a, ga, kind, b, gb, qualifier):
     body = re.sub(r"\(MJ[0-9]{6}\)", "", part)
+    if kind == "変わった形":
+        return supports_kawari(body, source, a, ga, gb, qualifier)
     if kind == "もとの字":
         if qualifier == "もとの字形":
             return b == source and ga + "がもとの字形" in body
@@ -535,7 +559,7 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
                         raise ValueError(f"{at}: 見出しのない字が不正 {glyph}")
                 elif number not in index or index[number].glyph != glyph or glyph == "-":
                     raise ValueError(f"{at}: 検字番号と漢字を確認してください {number} {glyph}")
-            both_unlisted = a == b == "-" and kind in {"原字", "原形", "変形"} and ga != gb
+            both_unlisted = a == b == "-" and kind in {"原字", "原形", "変形", "変わった形"} and ga != gb
             if (a == b and not both_unlisted) or kind not in RELATIONS or qualifier not in QUALIFIERS:
                 raise ValueError(f"{at}: 二字の関係または限定が不正")
             if source not in index or section not in SECTIONS:
@@ -643,7 +667,7 @@ def find(rows, key, note=False, *, mode="key", kind=None, group=False):
 
 def matches_unlisted(glyph, evidence, key):
     if glyph.startswith(("※(", "［")):
-        return key == glyph
+        return key == glyph or glyph == f"※({key})"
     code = key.upper()
     if re.fullmatch("MJ[0-9]{6}", code):
         # HTMLと同じく、先に示した字形を使う。「流」の二つ目の㐬は変化後の形。
@@ -699,7 +723,7 @@ def build(rows, directory, relations=None):
                     source_number TEXT NOT NULL REFERENCES entries(number),
                     section TEXT NOT NULL, page INTEGER NOT NULL, evidence TEXT NOT NULL,
                     CHECK (subject IS NOT NULL OR object IS NOT NULL
-                           OR (relation IN ('原字', '原形', '変形') AND subject_glyph <> object_glyph))
+                           OR (relation IN ('原字', '原形', '変形', '変わった形') AND subject_glyph <> object_glyph))
                 );
                 CREATE INDEX by_subject ON relations(subject);
                 CREATE UNIQUE INDEX by_relation ON relations(

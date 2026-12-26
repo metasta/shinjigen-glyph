@@ -94,6 +94,7 @@ nav.single button{display:none}
 <button data-mode="relation" data-value="𠤕">「𠤕」と「疑」「矣」</button>
 <button data-mode="relation" data-value="磬">「磬」の原字と原形</button>
 <button data-mode="relation" data-value="与［下の横画が右の縦画を突き抜けない形］">「與」から「与」へ</button>
+<button data-mode="relation" data-value="⿱文丨">「不」から「立」へ</button>
 <button data-mode="related" data-value="兔">関連字「兔」</button>
 <button data-mode="comment" data-value="？">疑問符のある註</button>
 <button data-mode="key" data-value="--------">MJ未記載</button>
@@ -271,7 +272,7 @@ function unlistedMJ(glyph,evidence){
 function matchesEndpoint(n,glyph,sources,q){
   if(n!=="-") return matches(references.get(n),q,"key","",[]);
   if(!q || q===glyph) return true;
-  if(isDescription(glyph)) return false;
+  if(isDescription(glyph)) return glyph==="※("+q+")";
   if(q===[...glyph][0]) return true;
   const code=q.toUpperCase();
   if(code==="U+"+glyph.codePointAt(0).toString(16).toUpperCase()) return true;
@@ -352,6 +353,11 @@ function renderRelations(q,out){
         detail="";
       }
       title.append(first,"は"+prefix,second,"の原字"+(meaning?.[2]?"とされている":""));
+    }else if(kind==="変わった形"){
+      const alias=detail==="＝刀"?"（＝刀）":"";
+      const modifier=detail==="誤り"?"誤って":detail==="さらに"?"さらに":"";
+      title.append(first,alias+"は",second,"が"+modifier+"変わった形");
+      detail="";
     }else if(kind==="変形"){
       if(detail==="変形したものという"){
         title.append(first,"は",second,"の字形が変形したものという");
@@ -410,7 +416,12 @@ function renderRelations(q,out){
     if(detail && !suffix && detail!=="説文では"){
       part(card,"detail",detail);
     }
+    let described=false;
     for(const [number,glyph] of [[a,ga],[b,gb]]){
+      if(isDescription(glyph)){
+        if(described) continue;
+        described=true;
+      }
       if(number!=="-") continue;
       const mj=unlistedMJ(glyph,sources[0].evidence);
       const label=unlistedLabel(glyph)+(mj?"（"+mj+"）":"");
