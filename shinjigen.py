@@ -6,6 +6,7 @@ import json
 import re
 import sqlite3
 import sys
+import unicodedata
 from contextlib import closing
 from itertools import groupby
 from pathlib import Path
@@ -171,8 +172,10 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
             # 見出しのない字はBだけに許す。備考にある字または字形説明をそのまま残す。
             endpoints = [(a, ga)]
             if b == "-":
+                ideograph = len(gb) == 1 and unicodedata.name(gb, "").startswith(
+                    ("CJK UNIFIED IDEOGRAPH-", "CJK COMPATIBILITY IDEOGRAPH-"))
                 if (kind != "別字" or gb in bases
-                        or not re.fullmatch(r"[^\s0-9※-]|※\([^)]+\)", gb)):
+                        or not (ideograph or re.fullmatch(r"※\([^)]+\)", gb))):
                     raise ValueError(f"{at}: 見出しのない相手字が不正 {gb}")
             else:
                 endpoints.append((b, gb))
