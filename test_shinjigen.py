@@ -286,7 +286,7 @@ class DatabaseTest(unittest.TestCase):
         records = sj.read_relations(self.rows)
         self.assertEqual(len(records), len(set(records)))
         self.assertEqual(len(records), 1668)
-        self.assertEqual(len({r[:6] for r in records}), 1563)
+        self.assertEqual(len({r[:6] for r in records}), 1564)
         self.assertEqual({r.relation for r in records}, sj.RELATIONS)
         for r in records:
             self.assertIn(r.evidence, sj.split_note(self.index[r.source_number].note)[0])
@@ -406,6 +406,17 @@ class DatabaseTest(unittest.TestCase):
                              [("3084", "-", "牚󠄁")])
         for key in ("4731", "MJ016804"):
             self.assertEqual(sj.find_relations(self.rows, records, key, "加える"), [])
+
+    def test_wang_forms(self):
+        records = sj.read_relations(self.rows)
+        def sources(key):
+            return [r.source_number for r in sj.find_relations(self.rows, records, key)]
+
+        self.assertEqual(sources("㞷"), ["788", "2331", "8221"])
+        self.assertEqual(sources("U+37B7"), sources("㞷"))
+        self.assertEqual(sources("㞷［中央の縦画は上下に続く］"), ["788"])
+        self.assertEqual(sources("㞷［上部は止の形］"), ["2331"])
+        self.assertEqual(sources("MJ000836"), ["8221"])
 
     def test_unlisted_variant(self):
         records = sj.read_relations(self.rows)
