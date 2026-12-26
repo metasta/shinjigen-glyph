@@ -285,14 +285,15 @@ class DatabaseTest(unittest.TestCase):
     def test_relations(self):
         records = sj.read_relations(self.rows)
         self.assertEqual(len(records), len(set(records)))
-        self.assertEqual(len(records), 1405)
-        self.assertEqual(len({r[:6] for r in records}), 1302)
+        self.assertEqual(len(records), 1614)
+        self.assertEqual(len({r[:6] for r in records}), 1511)
         self.assertEqual({r.relation for r in records}, sj.RELATIONS)
         for r in records:
             self.assertIn(r.evidence, sj.split_note(self.index[r.source_number].note)[0])
         # 「僊」の旧註の解釈を逆向きの本字関係として数えない。
         self.assertEqual([(r.subject, r.relation, r.object, r.qualifier) for r in records
-                          if "380" in (r.subject, r.object)], [("137", "俗字", "380", "もと")])
+                          if "380" in (r.subject, r.object)],
+                         [("137", "俗字", "380", "もと"), ("380", "加える", "-", "さらに、人")])
         # 「辧」の親字は「弁」だが、「辨」の本字。
         self.assertEqual(self.index["2248"].parent, "2244")
         self.assertEqual([(r.object, r.source_number, r.page) for r in records
@@ -308,7 +309,7 @@ class DatabaseTest(unittest.TestCase):
         def search(key, relation=None):
             return sj.find_relations(self.rows, records, key, relation)
 
-        self.assertEqual(search("仙"), search("僊"))
+        self.assertEqual(search("仙"), search("僊", "俗字"))
         for kind in ("別字", "混用"):
             self.assertEqual(search("汩", kind), search("汨", kind))
         self.assertEqual(search("汨", "異体"), search("MJ002161"))
@@ -389,9 +390,9 @@ class DatabaseTest(unittest.TestCase):
         records = sj.read_relations(self.rows)
         unlisted = [r for r in records if r.object == "-"]
         self.assertEqual(Counter(r.relation for r in unlisted),
-                         {"くずれ": 1, "俗字": 10, "別体": 3, "別字": 25, "原字": 27, "原形": 1, "変わった形": 124,
-                          "変わる": 17, "変形": 5, "混用": 4, "異体": 2, "異形": 1, "省略": 6, "省略形": 61, "誤字": 3,
-                          "通用": 3})
+                         {"くずれ": 1, "俗字": 10, "別体": 3, "別字": 25, "加える": 52, "原字": 27, "原形": 1,
+                          "変わった形": 124, "変わる": 17, "変形": 5, "改める": 4, "混用": 4, "異体": 2, "異形": 1,
+                          "省略": 6, "省略形": 61, "誤字": 3, "通用": 3})
         for r in unlisted:
             self.assertIn(r, sj.find_relations(self.rows, records, r.object_glyph))
         for key in ("陜", "u+965c", "MJ027593"):
@@ -399,7 +400,7 @@ class DatabaseTest(unittest.TestCase):
                              ["4778", "8882"])
         self.assertEqual(sj.find(self.rows, "陜"), [])
         self.assertEqual([r.object_glyph for r in sj.find_relations(self.rows, records, "柿")], ["杮"])
-        self.assertEqual([r.page for r in unlisted if r.object_glyph == "𣎳"], [486])
+        self.assertEqual([r.page for r in unlisted if r.object_glyph == "𣎳"], [486, 1162])
 
     def test_honji_coverage(self):
         entries = {r.number for r in self.rows if "本字" in sj.split_note(r.note)[0]}
@@ -511,12 +512,12 @@ class DatabaseTest(unittest.TestCase):
                          {"61", "263", "631", "644", "928", "1031", "1460", "1937", "2163", "2235",
                           "2237", "2363", "2373", "2645", "2773", "2983", "3193", "3233", "3324",
                           "3412", "3439", "3643", "3708", "3820", "3902", "4004", "4057", "4106",
-                          "4248", "4278", "4288", "4461", "4582", "4621", "4675", "5009", "5204",
-                          "5257", "5263", "5264", "5551", "5688", "5727", "5913", "5986", "6009",
-                          "6239", "6240", "6297", "6391", "6434", "6514", "6637", "6779", "6806",
-                          "6875", "6899", "6916", "7094", "7316", "7429", "7441", "7534", "7802",
-                          "7871", "7881", "7885", "7945", "7954", "7971", "8113", "8182", "8207",
-                          "8255", "8296", "8801", "8871", "8984", "9814", "9912"})
+                          "4248", "4278", "4288", "4461", "4582", "4621", "4675", "5009", "5083",
+                          "5204", "5257", "5263", "5264", "5551", "5688", "5727", "5913", "5986",
+                          "6009", "6239", "6240", "6297", "6391", "6434", "6514", "6637", "6779",
+                          "6806", "6875", "6899", "6916", "7094", "7316", "7429", "7441", "7534",
+                          "7802", "7871", "7881", "7885", "7945", "7954", "7971", "8113", "8182",
+                          "8207", "8255", "8296", "8801", "8871", "8984", "9814", "9912"})
 
     def test_ryakuji_coverage(self):
         sections = {(r.number, part) for r in self.rows
@@ -695,7 +696,7 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual(search("㐬󠄁"), [])
         self.assertEqual(search("MJ000025"), [])
         self.assertEqual([(r.relation, r.subject_glyph) for r in search("磬", None)],
-                         [("原字", "殸"), ("原形", "声")])
+                         [("原字", "殸"), ("加える", "磬"), ("原形", "声")])
         self.assertEqual([(r.relation, r.object) for r in search("翌", None)],
                          [("本字", "6304"), ("原形", "6305")])
         self.assertEqual([r.object for r in search("［立の右に羽根を添えた形］")], ["6306", "6305"])
@@ -1047,6 +1048,37 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual([r.page for r in hits if r.source_number == "6160"], [789])
         self.assertFalse(any(r.source_number in {"60", "904", "3782", "5280"} for r in hits))
 
+    def test_additions_and_revisions(self):
+        records = sj.read_relations(self.rows)
+        candidates = {r.number for r in self.rows if re.search("加え|改め", sj.split_note(r.note)[0])}
+        hits = [r for r in records if r.relation in {"加える", "改める"}]
+        self.assertEqual(len(candidates), 266)
+        self.assertTrue(all(r.source_number in candidates for r in hits))
+        self.assertEqual(Counter(r.relation for r in hits), {"加える": 188, "改める": 21})
+        self.assertFalse(any(r.source_number in {"366", "2331", "4703", "9109"} for r in hits))
+        self.assertEqual([(r.subject, r.object) for r in hits if r.source_number == "1393"],
+                         [("1393", "2763")])
+        self.assertEqual([r.object for r in hits if r.source_number == "2663"], ["806"])
+        self.assertEqual([r.subject for r in hits if r.source_number in {"3920", "9260"}],
+                         ["9233", "9233"])
+        self.assertEqual([r.page for r in hits if r.source_number in {"175", "1900", "6288"}],
+                         [54, 290, 801])
+
+    def test_added_component_lookup(self):
+        records = sj.read_relations(self.rows)
+        def search(key, kind=None):
+            return {r.source_number for r in sj.find_relations(self.rows, records, key, kind)}
+
+        self.assertIn("168", search("+人"))
+        self.assertNotIn("168", search("人"))
+        self.assertEqual(search("+人"), search("+人", "加える"))
+        self.assertEqual(search("+人", "改める"), set())
+        self.assertEqual(search("+扌"), {"1571"})
+        self.assertIn("1571", search("+手"))
+        self.assertIn("5264", search("+皿") & search("+竹"))
+        self.assertIn("3416", search("+口") & search("+日"))
+        self.assertEqual(search("+"), set())
+
     def test_invalid_relations(self):
         header = "\t".join(sj.Relation._fields[:-1]) + "\n"
         def line(fields):
@@ -1059,6 +1091,10 @@ class DatabaseTest(unittest.TestCase):
                 valid + valid, valid.replace("137", "99999"), valid.replace("仙", "僊"),
                 valid.replace("俗字", "未定義"), valid.replace("もと", "不明"),
                 valid.replace("45", "79"), valid.replace("意味", "参考"),
+                line("5729 立 加える 168 位 人 168 なりたち 52"),
+                line("168 位 加える 5729 立 刀 168 なりたち 52"),
+                line("168 位 加える 5729 立 - 168 なりたち 52"),
+                line("3953 步 改める 3952 歩 常用漢字 4285 なりたち 587"),
                 line("9805 麻 省略形 9804 麻 - 3071 なりたち 428"),
                 line("6185 繭 省略形 6184 繭 常用漢字 6184 なりたち 791"),
                 line("571 凧 省略形 9211 風 - 571 なりたち 107"),

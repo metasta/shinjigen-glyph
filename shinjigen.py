@@ -120,7 +120,7 @@ def split_note(note):
 
 
 VARIANT_TERMS = {"別体", "異体", "異形"}
-CHANGE_TERMS = {"変形", "くずれ", "もとの字", "変わった形", "変わる", "変える", "省略形", "省略"}
+CHANGE_TERMS = {"変形", "くずれ", "もとの字", "変わった形", "変わる", "変える", "省略形", "省略", "加える", "改める"}
 DIRECTED_FORMS = ({"俗字", "本字", "原字", "略字", "古字", "正字", "誤字", "原形", "古い字形"}
                   | VARIANT_TERMS | CHANGE_TERMS)
 RELATIONS = {"別字", "通用", "混用"} | DIRECTED_FORMS
@@ -231,9 +231,12 @@ KAWARU_QUALIFIERS = {
 
 # 同じ関係を表す活用形や表記をまとめる。採否は各関係の照合関数で決める。
 CHANGE_MARKERS = {"変わる": ("変わ", "かわる", "かわった", "変じて"), "変える": ("変え",),
-                  "省略形": ("省略形", "省略体"), "省略": ("省略", "省いた")}
+                  "省略形": ("省略形", "省略体"), "省略": ("省略", "省いた"),
+                  "加える": ("加え",), "改める": ("改め",)}
 CHANGE_QUALIFIERS = {
     "変わる": KAWARU_QUALIFIERS,
+    "改める": {"のち", "のち、省略形", "旧字", "常用漢字", "楷書", "音符", "意符",
+              "意符を舍に", "音符を束に", "鳳の"},
     "省略形": {
         "-", "ちゃの意", "もと", "もと、俗字", "一説に", "一説に、省略体", "俗に",
         "俗字", "古くは", "常用漢字", "常用漢字、もと別字", "常用漢字、俗字", "教育漢字",
@@ -317,6 +320,69 @@ def supports_kawari(body, source, a, ga, gb, qualifier):
     # 「肄」「肆」「袁」「轍」で元の字に添えた紙面との相違を読み飛ばす。
     pattern = re.escape(gb) + r"(?:［紙面では[^］]+］)?" + separator + r"([^（）。、]+?)" + ending
     return any(ga in names.split("・") for names in re.findall(pattern, body))
+
+
+def supports_addition(part, source, a, ga, b, gb, qualifier, index):
+    body = re.sub(r"\(MJ[0-9]{6}\)", "", part)
+    position, _, component = qualifier.rpartition("、")
+    if (ga == gb or not re.fullmatch(r".[\U000E0100-\U000E01EF]?", component) and component not in {
+            "一線", "二線", "一点", "点二つ", "手（扌）", "子と止", "皿と竹", "口または日",
+            "「今」の省略形", "田のくぎりの意の画", "［從から从を除いた形］"}):
+        return False
+    if position not in {"", "のち", "さらに", "のちさらに", "さらに誤って", "俗に", "上部に", "足に"}:
+        return False
+    if position and position not in body.replace("、", ""):
+        if position != "さらに誤って" or "さらに音符井を誤って" not in body:
+            return False
+    # 「耜」と「藝」では、加える部品によって結果も変わる。
+    if "耒（または木）を増し加え" in body:
+        return gb == "㠯" and (ga, qualifier) in {("耜", "耒"), ("㭒", "木")}
+    if "艸または芸（くさぎる）を増し加え" in body:
+        return gb == "埶" and (ga, qualifier) in {("藝", "のち、芸"), ("蓺", "のち、艸")}
+
+    # 元の形は「加え」の前にある。見出し自体を指す「帀」などもある。
+    phrase = {"点二つ": "点を二つ", "皿と竹": "皿と竹とを",
+              "「今」の省略形": "「今」の省略形を音符として"}.get(component)
+    pattern = re.escape(phrase) if phrase else re.escape(component) + r"」?(?:（[^（）]*）)?を(?:誤って)?"
+    match = re.search(pattern + "(?:増し)?加え", body)
+    if not match:
+        return False
+    if b == source:
+        return body[match.end():].startswith((f"て{ga}とした", f"て{ga}の字ができた", f"た{ga}が、"))
+    if gb not in body[:match.start()]:
+        return False
+    if a == source:
+        if index[a].kind == "新字" and (body.startswith("旧字は") or gb in {"兌", "彔", "𣏟"}):
+            return False
+        return True
+    if a != "-" and index[a].parent == index[source].parent and index[a].kind == "旧字":
+        return ("旧字は" in body or (gb == "兌" and ga in {"悅", "說"})
+                or (gb == "彔" and ga == "祿") or (gb == "𣏟" and "常用漢字麻" in body))
+    return (body[match.end():].startswith(("て" + ga, "た" + ga))
+            or body.startswith((f"{ga}が本字。", f"もと、{ga}と書いた")))
+
+
+def supports_revision(part, source, ga, gb, q, index):
+    body = re.sub(r"\(MJ[0-9]{6}\)", "", part)
+    if q == "意符を舍に":
+        return f"{ga}は、{gb}の意符を舍（家屋）に改め" in body
+    if q == "音符を束に":
+        return ga == index[source].glyph and f"{gb}の俗字。{gb}の音符を束に改め" in body
+    if q in {"音符", "意符"}:
+        return f"{q}{gb}" in body and f"{q}を{ga}に改め" in body
+    if q == "常用漢字":
+        return "常用漢字" in body and (
+            f"{gb}を{ga}に改め" in body or f"{gb}を{ga}の形に改め" in body
+            or f"{gb}（常用漢字は{ga}の形に改め" in body
+            or (f"意符を{gb}（家屋）" in body and f"さらに{ga}の字形に改め" in body))
+    if q == "のち、省略形":
+        return f"{gb}を追（［追の古い形］）、またその省略形の{ga}に改め" in body
+    if q == "のち":
+        return "のち" in body and (
+            f"{gb}を{ga}に改め" in body or f"{gb}を{ga}（［追の古い形］）" in body
+            or f"もと{gb}と書き、のちに{ga}に改め" in body
+            or (ga == index[source].glyph and f"もと、{gb}と書いた。のち、韋と、音符犮" in body))
+    return q in body and f"{gb}を{ga}に改め" in body
 
 
 def supports_short_form(part, source, a, ga, b, gb, q, index):
@@ -796,7 +862,7 @@ def supports_pair(part, source, kind, entries):
 def valid_unlisted(glyph, listed):
     if glyph in listed:
         return False
-    if glyph in {"ㄊ", "［侵のつくり］", "［㠭の下に衣の下部に似た形を置く］", "［こざとへんに左］",
+    if glyph in {"ㄊ", "［横長の日］", "［侵のつくり］", "［㠭の下に衣の下部に似た形を置く］", "［こざとへんに左］",
                  "良［右下の左払いを省いた形］", "重［初画が横画］", "▽", "勹（シュン）", "［左右に向かい合う二つの形の下に廾を置いた字］",
                  "开［左の縦画がまっすぐな形］", "［后の口を除いた部分］",
                  "与［下の横画が右の縦画を突き抜けない形］",
@@ -840,9 +906,10 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
                         raise ValueError(f"{at}: 見出しのない字が不正 {glyph}")
                 elif number not in index or index[number].glyph != glyph or glyph == "-":
                     raise ValueError(f"{at}: 検字番号と漢字を確認してください {number} {glyph}")
-            both_unlisted = a == b == "-" and kind in {"原字", "原形", "変形", "変わった形", "変わる", "省略形", "省略"} and ga != gb
+            both_unlisted = a == b == "-" and kind in {"原字", "原形", "変形", "変わった形", "変わる", "省略形", "省略", "加える"} and ga != gb
             qualifiers = CHANGE_QUALIFIERS.get(kind, QUALIFIERS)
-            if (a == b and not both_unlisted) or kind not in RELATIONS or qualifier not in qualifiers:
+            if (a == b and not both_unlisted) or kind not in RELATIONS or (
+                    kind != "加える" and qualifier not in qualifiers):
                 raise ValueError(f"{at}: 二字の関係または限定が不正")
             if source not in index or section not in SECTIONS:
                 raise ValueError(f"{at}: 出典の検字番号または欄が不正")
@@ -865,6 +932,12 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
                     continue
                 if kind == "原形":
                     if not supports_genkei(part, source, a, ga, b, gb, qualifier):
+                        continue
+                elif kind == "加える":
+                    if not supports_addition(part, source, a, ga, b, gb, qualifier, index):
+                        continue
+                elif kind == "改める":
+                    if not supports_revision(part, source, ga, gb, qualifier, index):
                         continue
                 elif kind == "省略形":
                     if not supports_short_form(part, source, a, ga, b, gb, qualifier, index):
@@ -918,7 +991,7 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
                         continue
                 elif not supports_pair(part, source, kind, entries):
                     continue
-                if kind in CHANGE_QUALIFIERS or all(word in part for word in QUALIFIERS[qualifier]):
+                if kind == "加える" or kind in CHANGE_QUALIFIERS or all(word in part for word in QUALIFIERS[qualifier]):
                     excerpts.append(part)
             if len(excerpts) != 1:
                 raise ValueError(f"{at}: 底本の記述から根拠を一つに特定できません")
@@ -977,10 +1050,21 @@ def matches_unlisted(glyph, evidence, key):
     return key in (glyph, glyph[0]) or code == f"U+{ord(glyph[0]):04X}"
 
 
+def added_components(qualifier):
+    # 最後の読点より前は時期や位置。部品の別表記と、併記された各部品を個別に引く。
+    part = qualifier.rsplit("、", 1)[-1]
+    parts = {"手（扌）": ("手", "扌"), "子と止": ("子", "止"), "皿と竹": ("皿", "竹"),
+             "口または日": ("口", "日"), "止󠄂": ("止",), "「今」の省略形": ("今",)}
+    return (part, *parts.get(part, ()))
+
+
 def find_relations(rows, relations, key=None, relation=None):
     # 親字の組には広げず、指定した字形に直接関わる出典だけを返す。
     if key is None:
         return [r for r in relations if relation is None or r.relation == relation]
+    if key.startswith("+"):
+        return [r for r in relations if relation in (None, "加える") and r.relation == "加える"
+                and key[1:] in added_components(r.qualifier)]
     numbers = {r.number for r in rows if matches(r, key, "key", ())}
     return [r for r in relations if (relation is None or r.relation == relation)
             and (r.subject in numbers or r.object in numbers
@@ -1024,7 +1108,7 @@ def build(rows, directory, relations=None):
                     source_number TEXT NOT NULL REFERENCES entries(number),
                     section TEXT NOT NULL, page INTEGER NOT NULL, evidence TEXT NOT NULL,
                     CHECK (subject IS NOT NULL OR object IS NOT NULL
-                           OR (relation IN ('原字', '原形', '変形', '変わった形', '変わる', '省略形', '省略') AND subject_glyph <> object_glyph))
+                           OR (relation IN ('原字', '原形', '変形', '変わった形', '変わる', '省略形', '省略', '加える') AND subject_glyph <> object_glyph))
                 );
                 CREATE INDEX by_subject ON relations(subject);
                 CREATE UNIQUE INDEX by_relation ON relations(
@@ -1099,7 +1183,7 @@ def main():
     query.add_argument("--kind", choices=sorted(KINDS), help="一致する行を種別で絞り込む")
     query.add_argument("--group", action="store_true", help="同じ親字の行も表示（漢字・番号では常に表示）")
     links = commands.add_parser("relations", help="二字のどちらからでも関係と出典を検索")
-    links.add_argument("key", nargs="?", help="漢字・検字番号・MJ文字図形名・UCS。省略で全件")
+    links.add_argument("key", nargs="?", help="漢字・検字番号・MJ文字図形名・UCS・+部品。省略で全件")
     links.add_argument("--type", choices=sorted(RELATIONS), help="関係の種類で絞り込む")
     args = parser.parse_args()
     try:

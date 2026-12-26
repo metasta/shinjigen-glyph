@@ -99,6 +99,7 @@ nav.single button{display:none}
 <button data-mode="relation" data-value="网" data-type="変わった形">「网」が変わった三つの形</button>
 <button data-mode="relation" data-value="辵" data-type="変わった形">「辵」の元の形を比べる</button>
 <button data-mode="relation" data-value="又" data-type="変わる">「又」から「寸」「丑」へ</button>
+<button data-mode="relation" data-value="+人" data-type="加える">「人」を加えてできた字</button>
 <button data-mode="relation" data-value="𠘨" data-type="省略形">「凧」「凰」の外側は何の省略形か</button>
 <button data-mode="relation" data-value="㐬">「流」の二つの「㐬」</button>
 <button data-mode="related" data-value="兔">関連字「兔」</button>
@@ -119,7 +120,7 @@ const fields = {
   source:["例　陜 別字","底本の抜粋・要約を検索します。空白で区切ると、すべての語を含む行に絞れます。"],
   comment:["例　酉 はね","入力者の観察や提案を検索します。空白で区切ると、すべての語を含む行に絞れます。"],
   related:["例　兔、叱","入力者註に「関連字」として明記した字で引きます。空欄で一覧を表示します。"],
-  relation:["漢字・番号で絞り込み（例　汩）","二字のどちらからも引けます。備考に基づく関係を種類ごとに絞れます。見出しでの分類は「漢字・番号」の「種別」で調べられます。相手を特定できない説明は「底本の記述」で探せます。"],
+  relation:["漢字・番号で絞り込み（例　汩）","二字のどちらからも引けます。「+人」のように先頭に + を付けると、加えた部品で探せます。見出しでの分類は「漢字・番号」の「種別」で調べられます。相手を特定できない説明は「底本の記述」で探せます。"],
   page:["本文ページ（例 643）","本文のページ番号を半角数字で入力してください。"]
 };
 const byParent = new Map(), notes = new Map(), references = new Map();
@@ -285,6 +286,15 @@ function matchesEndpoint(n,glyph,sources,q){
   return /^MJ[0-9]{6}$/.test(code) && sources.some(s=>unlistedMJ(glyph,s.evidence)===code);
 }
 function relationHits(q,type){
+  if(q.startsWith("+")){
+    const aliases={"手（扌）":["手","扌"],"子と止":["子","止"],"皿と竹":["皿","竹"],
+                   "口または日":["口","日"],"止󠄂":["止"],"「今」の省略形":["今"]};
+    return [...facts.values()].filter(f=>{
+      if(f.kind!=="加える" || (type && type!==f.kind)) return false;
+      const part=f.qualifier.split("、").pop();
+      return part===q.slice(1) || aliases[part]?.includes(q.slice(1));
+    });
+  }
   return [...facts.values()].filter(f=>
     (!type || f.kind===type) && (matchesEndpoint(f.a,f.ga,f.sources,q) ||
                                 matchesEndpoint(f.b,f.gb,f.sources,q)));
@@ -385,6 +395,20 @@ function renderRelations(q,out){
         title.append(first,alias+"は"+origin,second,shape+"が"+modifier+"変わった形");
         if(detail!=="勹（ホウ）とは別") detail="";
       }
+    }else if(kind==="加える"){
+      const [where,component]=detail.includes("、")?detail.split("、"):["",detail];
+      const location=where==="上部に" || where==="足に";
+      if(prefix) title.append(prefix+"、");
+      if(where && !location) title.append(where+"、");
+      title.append(second,location?"の"+where:"に",component+"を加えて",first,"とした");
+      detail="";
+    }else if(kind==="改める"){
+      if(prefix) title.append(prefix+"、");
+      if(detail==="鳳の"){
+        title.append(detail);
+        detail="";
+      }
+      title.append(second,"を",first,"に改めた");
     }else if(kind==="省略形"){
       title.append(first,"は"+prefix,second,"の"+(detail==="省略体"?"省略体":"省略形"));
       if(detail==="省略体") detail="";
