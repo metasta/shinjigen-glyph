@@ -503,6 +503,7 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual([r.subject for r in search("劃")], ["5024"])
         self.assertEqual({r.source_number for r in search("戠")}, {"3820"})
         self.assertEqual(search("戠"), search("膱"))
+        self.assertEqual(search("稠")[0].subject_glyph, "［田の四つの区画に草の芽のような線を描いた形］")
         self.assertEqual(search("麠"), search("［慶から心を除いた形］"))
         self.assertEqual([r.object_glyph for r in search("MJ047381")], ["盧", "籚"])
         self.assertEqual({r.source_number for r in records if r.subject == r.object == "-"},
