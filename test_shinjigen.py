@@ -327,6 +327,18 @@ class DatabaseTest(unittest.TestCase):
             self.assertEqual([r.page for r in records if r.source_number == n], [page])
             self.assertEqual(self.index[n].page + 1, page)
 
+    def test_unlisted_characters(self):
+        records = sj.read_relations(self.rows)
+        unlisted = [r for r in records if r.object == "-"]
+        self.assertEqual(len(unlisted), 25)
+        for r in unlisted:
+            self.assertIn(r, sj.find_relations(self.rows, records, r.object_glyph))
+        for key in ("陜", "u+965c", "MJ027593"):
+            self.assertEqual([r.subject for r in sj.find_relations(self.rows, records, key)], ["8882"])
+        self.assertEqual(sj.find(self.rows, "陜"), [])
+        self.assertEqual([r.object_glyph for r in sj.find_relations(self.rows, records, "柿")], ["杮"])
+        self.assertEqual([r.page for r in unlisted if r.object_glyph == "𣎳"], [486])
+
     def test_invalid_relations(self):
         header = "\t".join(sj.Relation._fields[:-1]) + "\n"
         def line(fields):
@@ -391,6 +403,9 @@ class DatabaseTest(unittest.TestCase):
                 both = db.execute("SELECT number, other_number, subject, object FROM relation_lookup")
                 self.assertCountEqual(both, [(a, b, r.subject, r.object) for r in stored
                                              for a, b in [(r.subject, r.object), (r.object, r.subject)]])
+                self.assertEqual(db.execute("""
+                    SELECT number, other_number, other_glyph FROM relation_lookup WHERE glyph = '陜'
+                """).fetchall(), [(None, "8882", "陝")])
                 parts = db.execute("SELECT number, source, comment FROM notes ORDER BY position")
                 self.assertEqual(parts.fetchall(), [(r.number, *sj.split_note(r.note))
                                                     for r in self.rows if r.note])
