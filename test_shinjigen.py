@@ -285,8 +285,8 @@ class DatabaseTest(unittest.TestCase):
     def test_relations(self):
         records = sj.read_relations(self.rows)
         self.assertEqual(len(records), len(set(records)))
-        self.assertEqual(len(records), 731)
-        self.assertEqual(len({r[:6] for r in records}), 660)
+        self.assertEqual(len(records), 766)
+        self.assertEqual(len({r[:6] for r in records}), 695)
         self.assertEqual({r.relation for r in records}, sj.RELATIONS)
         for r in records:
             self.assertIn(r.evidence, sj.split_note(self.index[r.source_number].note)[0])
@@ -503,6 +503,45 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual({r.source_number for r in records if r.subject == r.object == "-"},
                          {"2645", "3820", "5263"})
 
+    def test_ryakuji_coverage(self):
+        sections = {(r.number, part) for r in self.rows
+                    for part in sj.split_note(r.note)[0].split(";") if "略字" in part}
+        self.assertEqual(len({n for n, _ in sections}), 36)
+        self.assertEqual((len(sections), sum(part.count("略字") for _, part in sections)), (37, 38))
+        excluded = {"266", "1016", "1922", "3948", "6142"}
+        records = sj.find_relations(self.rows, sj.read_relations(self.rows), relation="略字")
+        self.assertEqual({(r.source_number, sj.SECTIONS[r.section] + r.evidence) for r in records},
+                         {(n, part) for n, part in sections if n not in excluded})
+        self.assertEqual((len(records), len({r[:5] for r in records})), (35, 33))
+        self.assertEqual(Counter(r.section for r in records),
+                         {"なりたち": 18, "参考": 7, "国": 7, "部首解説": 2, "熟語": 1})
+        self.assertEqual([(r.source_number, r.page) for r in records
+                          if r.page != self.index[r.source_number].page], [("188", 55)])
+        self.assertEqual({r.source_number for r in records if "誤" in r.qualifier},
+                         {"127", "188", "387", "5084"})
+
+    def test_ryakuji_search(self):
+        records = sj.read_relations(self.rows)
+
+        def search(key):
+            return sj.find_relations(self.rows, records, key, "略字")
+
+        self.assertEqual([r.object_glyph for r in search("厂")], list("雁鴈歴暦"))
+        self.assertEqual([r.section for r in search("蟲")], ["部首解説", "なりたち"])
+        self.assertEqual([r.source_number for r in search("働")], ["127", "387"])
+        self.assertEqual(search("仂"), search("働"))
+        self.assertEqual([r.source_number for r in search("欠")], ["183"])
+        self.assertEqual(search("県"), [])
+        self.assertEqual(search("7029"), [])
+        self.assertEqual([r[:5] for r in search("薬")], [("6909", "葯", "略字", "7028", "薬")])
+        self.assertEqual([r.object for r in search("淨")], ["4185"])
+        self.assertEqual([r.object for r in search("疋")], ["8951"])
+        self.assertEqual(search("6625"), [])
+        self.assertEqual(search("MJ006310"), [])
+        form = "与［下の横画が右の縦画を突き抜けない形］"
+        for key in (form, "与", "U+4E0E", "與", "6626"):
+            self.assertEqual([r[:5] for r in search(key)], [("-", form, "略字", "6626", "與")])
+
     def test_invalid_relations(self):
         header = "\t".join(sj.Relation._fields[:-1]) + "\n"
         def line(fields):
@@ -515,6 +554,14 @@ class DatabaseTest(unittest.TestCase):
                 valid + valid, valid.replace("137", "99999"), valid.replace("仙", "僊"),
                 valid.replace("俗字", "別体"), valid.replace("もと", "不明"),
                 valid.replace("45", "79"), valid.replace("意味", "参考"),
+                line("127 仂 略字 387 働 - 127 参考 44"),
+                line("387 働 略字 127 仂 - 127 参考 44"),
+                line("5084 疋 略字 8951 雅 とされている 5084 部首解説 675"),
+                line("939 号 略字 940 號 - 939 なりたち 161"),
+                line("6142 県 略字 6143 縣 俗に 6142 なりたち 787"),
+                line("6625 与 略字 6626 與 略字として用いられていた 6625 なりたち 835"),
+                line("7028 薬 略字 6909 葯 俗に 7028 参考 875"),
+                line("3905 欠 略字 3906 缺 - 1016 熟語 174"),
                 line("596 切 原字 3 七 - 3 なりたち 4"),
                 line("4426 漆 原字 - 桼 「うるし」の意 4426 なりたち 604"),
                 line("- 桼 原字 4426 漆 - 4426 なりたち 604"),

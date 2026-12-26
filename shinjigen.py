@@ -119,14 +119,30 @@ def split_note(note):
     return source.removesuffix(";"), comment
 
 
-RELATIONS = {"別字", "通用", "混用", "俗字", "本字", "原字"}
+DIRECTED_FORMS = {"俗字", "本字", "原字", "略字"}
+RELATIONS = {"別字", "通用", "混用"} | DIRECTED_FORMS
 SECTIONS = {
     "なりたち": "なりたち：", "意味": "意味：", "参考": "（参考）",
-    "部首解説": "部首解説：", "熟語": "熟語：",
+    "部首解説": "部首解説：", "熟語": "熟語：", "国": "国：",
 }
 # 限定は原則として備考の語句を使う。離れた箇所をまとめた場合は両方を照合する。
 QUALIFIERS = {
     "-": (), "もと": ("もと",), "本来": ("本来",), "のち": ("のち",),
+    "日本では、俗に略字として誤用されている": ("日本では、俗に", "略字として誤用されている"),
+    "俗に略字として用いるのは誤り": ("俗に", "略字として用いるのは誤り"),
+    "俗に略字として誤用されていた": ("俗に", "略字として誤用されていた"),
+    "誤って略字とされている": ("誤って", "略字とされている"),
+    "略字として用いられていた": ("略字として用いられていた",),
+    "俗に略字として用いられていた": ("俗に", "略字として用いられていた"),
+    "俗に略字として用いていた": ("俗に", "略字として用いていた"),
+    "俗に略字として用いた": ("俗に", "略字として用いた"),
+    "俗に略字として用いることがある": ("俗に略字として", "を用いることがある"),
+    "のち、略字と考えられている": ("のち、", "略字と考えられている"),
+    "教育漢字の「欠」": ("教育漢字の欠（缺の略字）",),
+    "古くから俗に": ("古くから俗に",), "日本では俗に": ("日本では俗に",),
+    "古くから略字として用いられていた": ("古くから", "略字として用いられていた"),
+    "「はば」の意": ("①はば。",), "年齢を示す場合、俗に": ("俗に年齢を示す",),
+    "「てがみ・ふだ」の意で、俗に": ("俗に簡（てがみ・ふだ）",),
     "「ふみ板、からくり」の意": ("（ふみ板、からくり）の原字",),
     "「わざおぎ」の意": ("わざおぎの原字",), "「あやうい」の意": ("あやうい意の原字",),
     "「あきる」の意の原字とされている": ("「あきる」の意の原字とされている",),
@@ -246,6 +262,26 @@ def supports_zokuji(part, source, a, ga, b, gb, index):
     return True
 
 
+def supports_ryakuji(part, source, a, ga, b, gb, qualifier):
+    # 誤用や誤認を、無条件の略字として表示しない。
+    if any(term in part and term not in qualifier for term in ("誤用", "誤り", "誤って")):
+        return False
+    if "略字と考えられている" in part and "略字と考えられている" not in qualifier:
+        return False
+    if "の変形による" in part:
+        # 6625「与」の見出しは略字を変形したもの。変形前の字形を使う。
+        return a == "-" and gb + "の略字として用いられていた" + ga + "の変形" in part
+    if part.startswith("【"):
+        # 「伸欠」の本文で略字と明記されたのは教育漢字の「欠」。
+        return qualifier == "教育漢字の「欠」" and f"教育漢字の{ga}（{gb}の略字）" in part
+    if b == source:
+        # 「葯を略字として」「略字として貢を」や、相手の項目での誤用の指摘。
+        return (ga + "を略字として" in part or "略字として" + ga + "を" in part
+                or ga + "は別字。俗に" + gb + "の略字" in part)
+    # 「雁・鴈・歴・暦の略字」「簡（てがみ・ふだ）の略字」など。
+    return a == source and bool(re.search(re.escape(gb) + r"(?:・.)*(?:（[^）]*）)?の略字", part))
+
+
 def supports_genji(part, source, a, ga, b, gb, qualifier, index):
     # 「旧字は」で始まる新字の備考では、原字に当たるのは旧字。
     if part.startswith("旧字は") and index[source].kind == "新字":
@@ -291,7 +327,8 @@ def supports_pair(part, source, kind, entries):
 def valid_unlisted(glyph, listed):
     if glyph in listed:
         return False
-    if glyph in {"［家の古い字形の下部］", "［イ。上から横画、中央に縦画のある「口」、「冖」、「又」］"}:
+    if glyph in {"与［下の横画が右の縦画を突き抜けない形］",
+                 "［家の古い字形の下部］", "［イ。上から横画、中央に縦画のある「口」、「冖」、「又」］"}:
         return True
     if re.fullmatch(r"※\([^)]+\)|［[^］]+形］", glyph):
         return True
@@ -323,11 +360,11 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
             if len(fields) != len(Relation._fields) - 1:
                 raise ValueError(f"{at}: タブ区切りの9列が必要")
             a, ga, kind, b, gb, qualifier, source, section, page = fields
-            # 順序に意味がある「本字」「俗字」「原字」では、Aにも見出しのない字が来る。
+            # 「AはBの略字」などでは、Aにも見出しのない字が来る。
             endpoints = [(a, ga), (b, gb)]
             for number, glyph in endpoints:
                 if number == "-":
-                    if (a == "-" and kind not in {"本字", "俗字", "原字"}) or not valid_unlisted(glyph, listed):
+                    if (a == "-" and kind not in DIRECTED_FORMS) or not valid_unlisted(glyph, listed):
                         raise ValueError(f"{at}: 見出しのない字が不正 {glyph}")
                 elif number not in index or index[number].glyph != glyph or glyph == "-":
                     raise ValueError(f"{at}: 検字番号と漢字を確認してください {number} {glyph}")
@@ -359,6 +396,9 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
                         continue
                 elif kind == "俗字":
                     if not supports_zokuji(part, source, a, ga, b, gb, index):
+                        continue
+                elif kind == "略字":
+                    if not supports_ryakuji(part, source, a, ga, b, gb, qualifier):
                         continue
                 elif kind == "原字":
                     if not supports_genji(part, source, a, ga, b, gb, qualifier, index):
