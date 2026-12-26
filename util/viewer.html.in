@@ -46,7 +46,7 @@ mark{background:#ffe29b;color:inherit;border-radius:2px}
 .fact h2 a{display:inline-block;white-space:nowrap;text-decoration:none;border-bottom:1px solid;line-height:1.4}
 .fact .glyph{font-size:24px;line-height:1.2}
 .fact .citation{padding:12px 16px;overflow-wrap:anywhere}
-.unlisted{padding:8px 16px 0;font-size:14px;color:var(--muted)}
+.detail{padding:8px 16px 0;font-size:14px;color:var(--muted)}
 .citation+.citation{border-top:1px solid var(--rule)}
 .citation small{display:block;margin-bottom:3px}
 nav.single button{display:none}
@@ -104,7 +104,7 @@ const fields = {
   source:["例　陜 別字","底本の抜粋・要約を検索します。空白で区切ると、すべての語を含む行に絞れます。"],
   comment:["例　酉 はね","入力者の観察や提案を検索します。空白で区切ると、すべての語を含む行に絞れます。"],
   related:["例　兔、叱","入力者註に「関連字」として明記した字で引きます。空欄で一覧を表示します。"],
-  relation:["漢字・番号で絞り込み（例　汩）","「別字」は備考全件を調査し、ほかの関係は試験採録しています。二字のどちらからも引けます。"],
+  relation:["漢字・番号で絞り込み（例　汩）","底本の記述に「別字」とある箇所を調査しました。ほかの関係は試験採録です。二字のどちらからも引けます。"],
   page:["本文ページ（例 643）","本文のページ番号を半角数字で入力してください。"]
 };
 const byParent = new Map(), notes = new Map(), references = new Map();
@@ -234,6 +234,12 @@ function alternatives(out,q,mode){
     out.append(b);
   }
 }
+function unlistedGlyph(glyph){
+  const span=document.createElement("span");
+  if(!glyph.startsWith("※(")) span.className="glyph";
+  span.textContent=unlistedLabel(glyph);
+  return span;
+}
 function entryLink(n){
   const link=document.createElement("a"), row=references.get(n);
   link.href=fragment(n);
@@ -278,19 +284,19 @@ function renderRelations(q,out){
     card.className="fact";
     const title=document.createElement("h2");
     const prefix=["もと","本来","のち"].includes(qualifier)?qualifier:"";
-    const second=b==="-"?unlistedLabel(gb):entryLink(b);
+    const second=b==="-"?unlistedGlyph(gb):entryLink(b);
     if(kind==="俗字" || kind==="本字"){
       title.append(entryLink(a),"は"+prefix,second,"の"+kind);
     }else{
       const phrase={別字:"別字",通用:"通用する",混用:"混用される"}[kind];
+      if(qualifier==="説文では") title.append("『説文』では、");
       title.append(entryLink(a),"と",second,"は"+prefix+phrase);
-      if(qualifier!=="-" && !prefix){
-        const text=qualifier==="説文では"?"『説文』の説":qualifier;
-        title.append("（"+text+"）");
-      }
     }
     card.append(title);
-    if(b==="-") part(card,"unlisted",gb.startsWith("※(")?
+    if(qualifier!=="-" && !prefix && qualifier!=="説文では"){
+      part(card,"detail",qualifier);
+    }
+    if(b==="-") part(card,"detail",gb.startsWith("※(")?
       "相手字は備考の字形説明で示しています。":unlistedLabel(gb)+"には独立した検字番号がありません。");
     for(const {source,section,page,evidence} of sources){
       const block=part(card,"citation","");
