@@ -1379,6 +1379,11 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual(by_glyph["※(⿱文丨)"].ucs, "-")
         self.assertEqual(by_glyph["［横長の日］"].ucs, "-")
         self.assertNotIn("叜", by_glyph)
+        for glyph, mj in [("朁", "MJ013508"), ("羡", "MJ020618"), ("歰", "MJ014838"),
+                          ("戠", "MJ012079"), ("膱", "MJ021228")]:
+            self.assertEqual(by_glyph[glyph].mj, mj)
+            self.assertEqual(sj.find_relations(self.rows, records, mj),
+                             sj.find_relations(self.rows, records, glyph))
 
     def test_exports(self):
         with TemporaryDirectory() as tmp:
