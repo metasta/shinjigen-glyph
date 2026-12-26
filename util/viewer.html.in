@@ -87,6 +87,7 @@ nav.single button{display:none}
 <button data-mode="comment" data-value="酉 はね">註で「酉」「はね」</button>
 <button data-mode="relation" data-value="">字形間の関係</button>
 <button data-mode="relation" data-value="陜">「陜」の別字と俗字</button>
+<button data-mode="relation" data-value="桼">「漆」の原字</button>
 <button data-mode="related" data-value="兔">関連字「兔」</button>
 <button data-mode="comment" data-value="？">疑問符のある註</button>
 <button data-mode="key" data-value="--------">MJ未記載</button>
@@ -105,7 +106,7 @@ const fields = {
   source:["例　陜 別字","底本の抜粋・要約を検索します。空白で区切ると、すべての語を含む行に絞れます。"],
   comment:["例　酉 はね","入力者の観察や提案を検索します。空白で区切ると、すべての語を含む行に絞れます。"],
   related:["例　兔、叱","入力者註に「関連字」として明記した字で引きます。空欄で一覧を表示します。"],
-  relation:["漢字・番号で絞り込み（例　汩）","二字のどちらからも引けます。備考の「別字」「通用」「混用」「本字」「俗字」を調査しました。相手を特定できない説明は「底本の記述」で探せます。"],
+  relation:["漢字・番号で絞り込み（例　汩）","二字のどちらからも引けます。備考の「別字」「通用」「混用」「本字」「俗字」「原字」を調査しました。相手を特定できない説明は「底本の記述」で探せます。"],
   page:["本文ページ（例 643）","本文のページ番号を半角数字で入力してください。"]
 };
 const byParent = new Map(), notes = new Map(), references = new Map();
@@ -263,7 +264,7 @@ function unlistedMJ(glyph,evidence){
 }
 function matchesEndpoint(n,glyph,sources,q){
   if(n!=="-") return matches(references.get(n),q,"key","",[]);
-  if(q===glyph) return true;
+  if(!q || q===glyph) return true;
   if(isDescription(glyph)) return false;
   if(q===[...glyph][0]) return true;
   const code=q.toUpperCase();
@@ -303,7 +304,14 @@ function renderRelations(q,out){
     const suffix=["とされている","とすべきもの"].includes(detail)?detail:"";
     const first=a==="-"?unlistedGlyph(ga):entryLink(a);
     const second=b==="-"?unlistedGlyph(gb):entryLink(b);
-    if(kind==="俗字" || kind==="本字"){
+    if(kind==="原字"){
+      const meaning=detail.match(/^(「.+」の意)(の原字とされている)?$/);
+      if(meaning){
+        title.append(meaning[1]+"では、");
+        detail="";
+      }
+      title.append(first,"は"+prefix,second,"の原字"+(meaning?.[2]?"とされている":""));
+    }else if(kind==="俗字" || kind==="本字"){
       if(kind==="俗字" && detail.startsWith("俗字として")){
         title.append(first,"は",second,"の"+detail);
         detail="";
@@ -321,12 +329,12 @@ function renderRelations(q,out){
     if(detail && !suffix && detail!=="説文では"){
       part(card,"detail",detail);
     }
-    if(a==="-" || b==="-"){
-      const glyph=a==="-"?ga:gb;
+    for(const [number,glyph] of [[a,ga],[b,gb]]){
+      if(number!=="-") continue;
       const mj=unlistedMJ(glyph,sources[0].evidence);
       const label=unlistedLabel(glyph)+(mj?"（"+mj+"）":"");
       part(card,"detail",isDescription(glyph)?
-        "相手字は備考の字形説明で示しています。":label+"には独立した検字番号がありません。");
+        "字形は備考の説明で示しています。":label+"には独立した検字番号がありません。");
     }
     for(const {source,section,page,evidence} of sources){
       const block=part(card,"citation","");

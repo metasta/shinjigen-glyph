@@ -119,7 +119,7 @@ def split_note(note):
     return source.removesuffix(";"), comment
 
 
-RELATIONS = {"別字", "通用", "混用", "俗字", "本字"}
+RELATIONS = {"別字", "通用", "混用", "俗字", "本字", "原字"}
 SECTIONS = {
     "なりたち": "なりたち：", "意味": "意味：", "参考": "（参考）",
     "部首解説": "部首解説：", "熟語": "熟語：",
@@ -127,6 +127,25 @@ SECTIONS = {
 # 限定は原則として備考の語句を使う。離れた箇所をまとめた場合は両方を照合する。
 QUALIFIERS = {
     "-": (), "もと": ("もと",), "本来": ("本来",), "のち": ("のち",),
+    "「ふみ板、からくり」の意": ("（ふみ板、からくり）の原字",),
+    "「わざおぎ」の意": ("わざおぎの原字",), "「あやうい」の意": ("あやうい意の原字",),
+    "「あきる」の意の原字とされている": ("「あきる」の意の原字とされている",),
+    "一説に、「めしびつ」の意": ("一説に", "（めしびつ）の原字"),
+    "「まつる」の意": ("（まつる）の原字",), "「いきつく、いこう」の意": ("（いきつく、いこう）の原字",),
+    "「しかばね」の意": ("（しかばね）の原字",), "「ひざかけ」の意": ("一、巿", "「ひざかけ」"),
+    "一説に、「おうち、せんだん」の意": ("一説に、楝（おうち、せんだん）の原字",),
+    "「かわごろも」の意": ("（かわごろも）の原字",),
+    "一説に、「よなげる」の意": ("一説に", "よなげる）の原字"),
+    "「ぬらす、しめる」の意": ("ぬらす、しめるの原字",),
+    "「みなもと」の意": ("みなもとの意の原字",), "「うるし」の意": ("「うるし」の原字",),
+    "「かき」の意": ("（かき）の原字",), "「うたがう」の意": ("うたがう意の原字",),
+    "「米倉」の意": ("米倉の原字",), "「わらう」の意": ("「わらう」の原字",),
+    "「こたえる」の意": ("こたえる意の原字",),
+    "「糸をつなぎ合わせる」の意": ("糸をつなぎ合わせる意の原字",),
+    "「むね」の意": ("むねの原字",), "「ますめ」の意": ("ますめ）の原字",),
+    "「魃」の音はバツ": ("魃（バツ）の原字",), "「虺」の音はキ": ("虺（キ）の原字",),
+    "「さそり」の意": ("さそりの原字",), "一説に、「くる」の意": ("一説に", "くる（来）の意の原字"),
+    "「はな」の意": ("はなの原字",),
     "「房」の「まないた」の意": ("房（まないた）",),
     "もと、「荷」の「になう」の意": ("もと、荷（になう）",),
     "「強」の「つよい」の意": ("強（つよい）",),
@@ -227,6 +246,32 @@ def supports_zokuji(part, source, a, ga, b, gb, index):
     return True
 
 
+def supports_genji(part, source, a, ga, b, gb, qualifier, index):
+    # 「旧字は」で始まる新字の備考では、原字に当たるのは旧字。
+    if part.startswith("旧字は") and index[source].kind == "新字":
+        if a == "-" or index[a].kind != "旧字" or index[a].parent != source:
+            return False
+        source = a
+    # 「戠（膱の原字）」など、見出し以外の二字を挙げることもある。
+    if (a != source and ga not in part) or (b != source and gb not in part):
+        return False
+    body = re.sub(r"\(MJ[0-9]{6}\)", "", part)
+    if ga + "の原字" in body or "原字は" + gb in body or gb + "が原字" in body:
+        return False
+    # 「杓・酌・汋の原字」「圧（壓）の原字」では、列挙された各字をBに置く。
+    if re.search(re.escape(gb) + r"(?:（[^）]*）|・.|）)*の原字", body):
+        return True
+    # 「没」のなりたちでは、原字に水を加えた字は旧字の「沒」。
+    old = b != "-" and index[b].parent == source and index[b].kind == "旧字" and "旧字は" in body
+    if "原字は" + ga in body:
+        # 「原字は𦥯」と「『うるし』の原字は桼」を区別する。
+        return "の原字は" + ga not in body or ("の意" in qualifier and b == source)
+    if (b == source or old) and "が原字" in body:
+        return ga in body.split("が原字", 1)[0]
+    # 「みなもとの意の原字」「くる（来）の意の原字」など。
+    return "の意" in qualifier and (b == source or (a == source and f"（{gb}）の意の原字" in body))
+
+
 def supports_pair(part, source, kind, entries):
     numbers = {entry.number for entry in entries}
     if kind == "通用" and part.startswith("旧字は"):
@@ -246,6 +291,8 @@ def supports_pair(part, source, kind, entries):
 def valid_unlisted(glyph, listed):
     if glyph in listed:
         return False
+    if glyph in {"［家の古い字形の下部］", "［イ。上から横画、中央に縦画のある「口」、「冖」、「又」］"}:
+        return True
     if re.fullmatch(r"※\([^)]+\)|［[^］]+形］", glyph):
         return True
     return bool(re.fullmatch(r".[\U000E0100-\U000E01EF]?", glyph)
@@ -276,19 +323,24 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
             if len(fields) != len(Relation._fields) - 1:
                 raise ValueError(f"{at}: タブ区切りの9列が必要")
             a, ga, kind, b, gb, qualifier, source, section, page = fields
-            # 順序に意味がある「本字」「俗字」では、Aにも見出しのない字が来る。
+            # 順序に意味がある「本字」「俗字」「原字」では、Aにも見出しのない字が来る。
             endpoints = [(a, ga), (b, gb)]
             for number, glyph in endpoints:
                 if number == "-":
-                    if (a == "-" and kind not in {"本字", "俗字"}) or not valid_unlisted(glyph, listed):
+                    if (a == "-" and kind not in {"本字", "俗字", "原字"}) or not valid_unlisted(glyph, listed):
                         raise ValueError(f"{at}: 見出しのない字が不正 {glyph}")
                 elif number not in index or index[number].glyph != glyph or glyph == "-":
                     raise ValueError(f"{at}: 検字番号と漢字を確認してください {number} {glyph}")
-            if a == b or kind not in RELATIONS or qualifier not in QUALIFIERS:
+            both_unlisted = a == b == "-" and kind == "原字" and ga != gb
+            if (a == b and not both_unlisted) or kind not in RELATIONS or qualifier not in QUALIFIERS:
                 raise ValueError(f"{at}: 二字の関係または限定が不正")
             if source not in index or section not in SECTIONS:
                 raise ValueError(f"{at}: 出典の検字番号または欄が不正")
-            if not page.isdecimal() or not index[source].page <= int(page) <= last_page[source]:
+            first_page = index[source].page
+            if section == "部首解説" and source in {"4717", "5196"}:
+                # 「爿」「白」の部首解説は見出しの前のページにある。
+                first_page -= 1
+            if not page.isdecimal() or not first_page <= int(page) <= last_page[source]:
                 raise ValueError(f"{at}: 出典の本文ページが範囲外")
             body, _ = split_note(index[source].note)
             prefix = SECTIONS[section]
@@ -307,6 +359,9 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
                         continue
                 elif kind == "俗字":
                     if not supports_zokuji(part, source, a, ga, b, gb, index):
+                        continue
+                elif kind == "原字":
+                    if not supports_genji(part, source, a, ga, b, gb, qualifier, index):
                         continue
                 elif not supports_pair(part, source, kind, entries):
                     continue
@@ -358,28 +413,24 @@ def find(rows, key, note=False, *, mode="key", kind=None, group=False):
     return [r for r in rows if r.parent in parents]
 
 
-def matches_unlisted(record, key):
-    if not key:
-        return False
-    if record.subject == "-":
-        glyph = record.subject_glyph
-    elif record.object == "-":
-        glyph = record.object_glyph
-    else:
-        return False
+def matches_unlisted(glyph, evidence, key):
     if glyph.startswith(("※(", "［")):
         return key == glyph
     code = key.upper()
     if re.fullmatch("MJ[0-9]{6}", code):
-        return any(f"{glyph}({code}{end}" in record.evidence for end in (")", " "))
+        return any(f"{glyph}({code}{end}" in evidence for end in (")", " "))
     return key in (glyph, glyph[0]) or code == f"U+{ord(glyph[0]):04X}"
 
 
 def find_relations(rows, relations, key=None, relation=None):
     # 親字の組には広げず、指定した字形に直接関わる出典だけを返す。
-    numbers = {r.number for r in rows if key is None or matches(r, key, "key", ())}
+    if key is None:
+        return [r for r in relations if relation is None or r.relation == relation]
+    numbers = {r.number for r in rows if matches(r, key, "key", ())}
     return [r for r in relations if (relation is None or r.relation == relation)
-            and (r.subject in numbers or r.object in numbers or matches_unlisted(r, key))]
+            and (r.subject in numbers or r.object in numbers
+                 or (r.subject == "-" and matches_unlisted(r.subject_glyph, r.evidence, key))
+                 or (r.object == "-" and matches_unlisted(r.object_glyph, r.evidence, key)))]
 
 
 def write_tsv(rows, stream, columns=Entry._fields):
@@ -417,7 +468,8 @@ def build(rows, directory, relations=None):
                     object_glyph TEXT NOT NULL, qualifier TEXT NOT NULL,
                     source_number TEXT NOT NULL REFERENCES entries(number),
                     section TEXT NOT NULL, page INTEGER NOT NULL, evidence TEXT NOT NULL,
-                    CHECK (subject IS NOT NULL OR object IS NOT NULL)
+                    CHECK (subject IS NOT NULL OR object IS NOT NULL
+                           OR (relation = '原字' AND subject_glyph <> object_glyph))
                 );
                 CREATE INDEX by_subject ON relations(subject);
                 CREATE UNIQUE INDEX by_relation ON relations(
