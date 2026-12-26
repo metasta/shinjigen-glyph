@@ -975,6 +975,18 @@ def glyph_mjs(glyph, evidence, *, include_variants=False):
             if char == glyph or (include_variants and char[0] == glyph)}
 
 
+# 文字を補う前に使っていた字形説明。関係の根拠からは外し、検索語には残す。
+STRUCTURE = re.compile(r"(.[\U000E0100-\U000E01EF]?)(\(MJ[0-9]{6}\))?［構成：([^］]+)］")
+
+
+def structure(glyph, evidence):
+    if "［構成：" in evidence:
+        for char, _, description in STRUCTURE.findall(evidence):
+            if char == glyph:
+                return description
+    return ""
+
+
 def read_relations(rows, path=ROOT / "relations.tsv"):
     index = {r.number: r for r in rows}
     position = {r.number: i for i, r in enumerate(rows)}
@@ -1028,7 +1040,8 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
             for text in body.split(";"):
                 if not text.startswith(prefix):
                     continue
-                part = text[len(prefix):]
+                excerpt = text[len(prefix):]
+                part = STRUCTURE.sub(r"\1\2", excerpt)
                 markers = CHANGE_MARKERS.get(kind, (kind,))
                 if not any(term in part for term in markers) and not (kind == "通用" and "に通じ用いる" in part):
                     continue
@@ -1100,7 +1113,7 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
                 elif not supports_pair(part, source, kind, entries):
                     continue
                 if kind == "加える" or kind in CHANGE_QUALIFIERS or all(word in part for word in QUALIFIERS[qualifier]):
-                    excerpts.append(part)
+                    excerpts.append(excerpt)
             if len(excerpts) != 1:
                 raise ValueError(f"{at}: 底本の記述から根拠を一つに特定できません")
             for number, glyph in endpoints:
@@ -1168,6 +1181,9 @@ def find(rows, key, note=False, *, mode="key", kind=None, group=False):
 def matches_unlisted(glyph, evidence, key):
     if glyph.startswith(("※(", "［")):
         return key == glyph or glyph == f"※({key})"
+    description = structure(glyph, evidence)
+    if description and key in (description, f"※({description})", f"［{description}］"):
+        return True
     code = key.upper()
     if re.fullmatch("MJ[0-9]{6}", code):
         return code in glyph_mjs(glyph, evidence)

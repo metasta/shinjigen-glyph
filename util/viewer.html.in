@@ -288,6 +288,9 @@ function matchesEndpoint(n,glyph,sources,q){
   if(!q || q===glyph) return true;
   if(isDescription(glyph)) return glyph==="※("+q+")";
   if(q===[...glyph][0]) return true;
+  if(sources.some(({evidence})=>evidence.includes("［構成：") &&
+    [...evidence.matchAll(/(.[\u{E0100}-\u{E01EF}]?)(?:\(MJ[0-9]{6}\))?［構成：([^］]+)］/gu)]
+      .some(([,char,d])=>glyph===char && [d,"※("+d+")","［"+d+"］"].includes(q)))) return true;
   const code=q.toUpperCase();
   if(code==="U+"+glyph.codePointAt(0).toString(16).toUpperCase()) return true;
   return /^MJ[0-9]{6}$/.test(code) && sources.some(s=>unlistedMJ(glyph,s.evidence)===code);

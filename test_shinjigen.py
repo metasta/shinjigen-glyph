@@ -407,6 +407,21 @@ class DatabaseTest(unittest.TestCase):
         for key in ("4731", "MJ016804"):
             self.assertEqual(sj.find_relations(self.rows, records, key, "加える"), [])
 
+    def test_structure_search(self):
+        records = sj.read_relations(self.rows)
+        for glyph, old in [
+            ("𬀷", "※(⿱𠂉昜)"), ("𭈎", "※(口＋芺)"), ("𫠥", "※(⿺𠃊丙)"), ("𭔰", "※(⿰豆寸)"),
+            ("𰀒", "［丙を上下に二つ重ねた形］"), ("𨠅", "［酉と欠を左右に並べた形］"),
+            ("𭩢", "［巨の下に木を置いた形］"), ("𥦓", "［穴の下に釆を置いた形］"),
+            ("𦬇", "［艹の下に廾を置いた形］"), ("𦉶", "［罒の下に勹を置いた形］"),
+        ]:
+            hits = sj.find_relations(self.rows, records, glyph)
+            self.assertTrue(hits, glyph)
+            for key in (old, old.strip("※()［］"), f"U+{ord(glyph):04X}"):
+                self.assertEqual(sj.find_relations(self.rows, records, key), hits, key)
+        self.assertEqual([r.source_number for r in sj.find_relations(self.rows, records, "MJ056870")],
+                         ["8871"])
+
     def test_wang_forms(self):
         records = sj.read_relations(self.rows)
         def sources(key):
@@ -1039,7 +1054,7 @@ class DatabaseTest(unittest.TestCase):
                    for r in records if r.relation == "変える"}
         self.assertEqual(changed, {"98": ("享", "亨"), "280": ("俟", "俣"), "587": ("刀", "刁"),
                                    "768": ("勻", "匂"), "1198": ("區", "喿"), "2068": ("己", "已"),
-                                   "3259": ("夫", "无"), "9497": ("斲", "※(⿰豆寸)")})
+                                   "3259": ("夫", "无"), "9497": ("斲", "𭔰")})
         self.assertEqual([r.object for r in sj.find_relations(self.rows, records, "MJ009415", "変わる")],
                          ["446"])
 
