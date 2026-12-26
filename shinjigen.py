@@ -969,10 +969,18 @@ def valid_unlisted(glyph, listed):
                     ("CJK UNIFIED IDEOGRAPH-", "CJK COMPATIBILITY IDEOGRAPH-")))
 
 
+def glyph_mjs(glyph, evidence, *, include_variants=False):
+    # 「流」の二つの㐬など、原則として異体字セレクタまで一致するものを拾う。
+    return {mj for char, mj in re.findall(r"(.[\U000E0100-\U000E01EF]?)\((MJ[0-9]{6})[ )]", evidence)
+            if char == glyph or (include_variants and char[0] == glyph)}
+
+
 def read_relations(rows, path=ROOT / "relations.tsv"):
     index = {r.number: r for r in rows}
     position = {r.number: i for i, r in enumerate(rows)}
     listed = {g for r in rows for g in (r.glyph, r.glyph[0])}
+    headings = {(r.glyph[0], r.mj): r.number for r in rows if r.mj != "--------"}
+    unlisted_mjs = {}
     # 本文が次のページに続く場合は、次の親字が始まるページまでを許す。
     last_page = {}
     end = 1176
@@ -1095,6 +1103,23 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
                     excerpts.append(part)
             if len(excerpts) != 1:
                 raise ValueError(f"{at}: 底本の記述から根拠を一つに特定できません")
+            for number, glyph in endpoints:
+                if number == "-":
+                    names = glyph_mjs(glyph, excerpts[0])
+                    for name in names:
+                        heading = headings.get((glyph[0], name))
+                        if heading:
+                            raise ValueError(f"{at}: {glyph}({name}) は見出し {heading} と同じ字形")
+                    # HTMLで出典をまとめたとき、一部だけが別の字形にならないようにする。
+                    key = (*fields[:6], glyph)
+                    if len(names) > 1 or unlisted_mjs.setdefault(key, names) != names:
+                        raise ValueError(f"{at}: {glyph} のMJ文字図形名を出典間で確認してください")
+                elif number != source:
+                    # 見出し自身の説明では「呈」のように同じ文字で旧字だけを挙げることがある。
+                    # A・Bが同じ基底文字のときは、もう一方のIVSを拾わない。
+                    names = glyph_mjs(glyph, excerpts[0], include_variants=ga[0] != gb[0])
+                    if names and index[number].mj not in names:
+                        raise ValueError(f"{at}: {number} {glyph} と出典のMJ文字図形名が不一致")
             # 「AはBに通用する」では、掲載順によらずAを先に置く。
             if kind == "通用" and re.search("に通用|に通じ用いる", excerpts[0]):
                 if source != a:
@@ -1145,9 +1170,7 @@ def matches_unlisted(glyph, evidence, key):
         return key == glyph or glyph == f"※({key})"
     code = key.upper()
     if re.fullmatch("MJ[0-9]{6}", code):
-        # 「流」の二つの㐬など、異体字セレクタも含めて直後のMJ文字図形名を照合する。
-        match = re.search(re.escape(glyph) + r"\((MJ[0-9]{6})[ )]", evidence)
-        return match is not None and match[1] == code
+        return code in glyph_mjs(glyph, evidence)
     return key in (glyph, glyph[0]) or code == f"U+{ord(glyph[0]):04X}"
 
 
