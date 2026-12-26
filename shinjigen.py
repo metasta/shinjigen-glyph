@@ -127,6 +127,11 @@ SECTIONS = {
 # 限定は原則として備考の語句を使う。離れた箇所をまとめた場合は両方を照合する。
 QUALIFIERS = {
     "-": (), "もと": ("もと",), "本来": ("本来",), "のち": ("のち",),
+    "「房」の「まないた」の意": ("房（まないた）",),
+    "もと、「荷」の「になう」の意": ("もと、荷（になう）",),
+    "「強」の「つよい」の意": ("強（つよい）",),
+    "一説に": ("一説に",), "一説に、「もつれる」の意": ("一説に、もつれる意",),
+    "とされている": ("本字とされている",), "とすべきもの": ("本字とすべきもの",),
     "「亘」の意味「二」": ("二、桓に通じ用いる",),
     "「佔」の「しめる」の意で、俗に": ("しめる。俗に",),
     "「外」の音符": ("音符夕（月が夕と混用",), "熟語「否徳」": ("【否徳】",),
@@ -152,6 +157,34 @@ class Relation(NamedTuple):
     section: str
     page: int
     evidence: str
+
+
+def supports_honji(part, source, a, ga, b, gb, qualifier, index):
+    # ［本字の左側］など、入力者が補った語は底本の根拠にしない。
+    body = re.sub(r"［[^］]*］", "", part)
+    if "本字" not in body:
+        return False
+    # 「羴」のように、同じ欄で従来の扱いと底本の提案を対比する場合。
+    if "本字とすべきもの" in body:
+        return (qualifier in {"とされている", "とすべきもの"}
+                and ga in body and gb + "の本字" + qualifier in body)
+    if "本字とされている" in body and qualifier != "とされている":
+        return False
+    if "一説に" in body and not qualifier.startswith("一説に"):
+        return False
+    if a == source and index[a].kind == "本字":
+        # 「宂が本字」など、対象の字を省いた記述。新旧の区別があれば旧字を取る。
+        return (ga in body and b != "-" and index[b].parent == index[a].parent
+                and index[b].kind in {"親字", "旧字"})
+    if a == source:
+        return gb in body and "の本字" in body
+    if ga not in body:
+        return False
+    if b == source:
+        return any(word in body for word in ("が本字", "本字は", "本字" + ga))
+    # 新字の備考に旧字の本字を挙げる場合（「厳」「堕」「艶」「闘」）。
+    return (b != "-" and index[b].kind == "旧字" and index[b].parent == source
+            and (gb in body or "旧字" in body or "省略形" in body))
 
 
 def supports_pair(part, source, kind, entries):
@@ -229,7 +262,10 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
                     continue
                 if any(n == "-" and glyph not in part for n, glyph in endpoints):
                     continue
-                if not supports_pair(part, source, kind, entries):
+                if kind == "本字":
+                    if not supports_honji(part, source, a, ga, b, gb, qualifier, index):
+                        continue
+                elif not supports_pair(part, source, kind, entries):
                     continue
                 if all(word in part for word in QUALIFIERS[qualifier]):
                     excerpts.append(part)

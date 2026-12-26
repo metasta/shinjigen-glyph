@@ -285,7 +285,7 @@ class DatabaseTest(unittest.TestCase):
     def test_relations(self):
         records = sj.read_relations(self.rows)
         self.assertEqual(len(records), len(set(records)))
-        self.assertEqual(sum(r.relation in {"俗字", "本字"} for r in records), 9)
+        self.assertEqual(sum(r.relation == "俗字" for r in records), 5)
         self.assertEqual({r.relation for r in records}, sj.RELATIONS)
         for r in records:
             self.assertIn(r.evidence, sj.split_note(self.index[r.source_number].note)[0])
@@ -393,6 +393,37 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual([r.object_glyph for r in sj.find_relations(self.rows, records, "柿")], ["杮"])
         self.assertEqual([r.page for r in unlisted if r.object_glyph == "𣎳"], [486])
 
+    def test_honji_coverage(self):
+        entries = {r.number for r in self.rows if "本字" in sj.split_note(r.note)[0]}
+        records = [r for r in sj.read_relations(self.rows) if r.relation == "本字"]
+        self.assertEqual(len(entries), 51)
+        self.assertEqual({r.source_number for r in records}, entries - {"2937", "3230", "3443", "4278"})
+        self.assertEqual(len(records), 49)
+        self.assertEqual(len({r[:6] for r in records}), 49)
+        for r in records:
+            self.assertIn("本字", re.sub(r"［[^］]*］", "", r.evidence))
+        for source, target in [("27", "2797"), ("170", "6804"), ("1765", "2739"),
+                               ("3295", "6304"), ("4688'", "6338"), ("4279", "4278"),
+                               ("1436", "1437"), ("6679", "6680"), ("9497", "9498")]:
+            self.assertEqual([r.object for r in records if r.source_number == source], [target])
+
+    def test_honji_qualifiers(self):
+        records = sj.read_relations(self.rows)
+
+        def claims(key):
+            return {(r.subject_glyph, r.object_glyph, r.qualifier, r.source_number)
+                    for r in sj.find_relations(self.rows, records, key, "本字")}
+
+        self.assertEqual(claims("羴"), {("羴", "羶", "とされている", "6290"),
+                                        ("羴", "羼", "とすべきもの", "6290")})
+        self.assertEqual(self.index["6291"].parent, "6290")
+        self.assertEqual(claims("孌"), {("孌", g, "一説に、「もつれる」の意", "1770") for g in "恋戀"})
+        self.assertEqual(claims("諡"), {("諡", "謚", "一説に", "7726")})
+        self.assertEqual(self.index["7727"].kind, "別体")
+        self.assertEqual(claims("吅"), {("吅", "嚴", "一説に", "1285")})
+        self.assertEqual(claims("嚴"), claims("吅"))
+        self.assertEqual(claims("厳"), set())
+
     def test_unlisted_subject(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "relations.tsv"
@@ -430,6 +461,12 @@ class DatabaseTest(unittest.TestCase):
                 line("3947 止 混用 - 止 - 3947 部首解説 536"),
                 line("380 僊 本字 137 仙 もと 380 なりたち 79"),
                 line("2248 辧 本字 2244 弁 - 2245 なりたち 335"),
+                line("2245 辨 本字 2248 辧 - 2245 なりたち 335"),
+                line("526 宂 本字 527 冗 - 526 なりたち 101"),
+                line("2938 𢯱 本字 2937 搜 - 2937 なりたち 415"),
+                line("6291 羴 本字 6293 羼 とされている 6290 参考 801"),
+                line("6291 羴 本字 6290 羶 とすべきもの 6290 参考 801"),
+                line("7727 諡 本字 7726 謚 - 7726 なりたち 941"),
             ]:
                 path.write_text(header + invalid, encoding="utf-8")
                 with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "relations.tsv:"):

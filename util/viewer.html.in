@@ -104,7 +104,7 @@ const fields = {
   source:["例　陜 別字","底本の抜粋・要約を検索します。空白で区切ると、すべての語を含む行に絞れます。"],
   comment:["例　酉 はね","入力者の観察や提案を検索します。空白で区切ると、すべての語を含む行に絞れます。"],
   related:["例　兔、叱","入力者註に「関連字」として明記した字で引きます。空欄で一覧を表示します。"],
-  relation:["漢字・番号で絞り込み（例　汩）","二字のどちらからも引けます。備考の「別字」「通用」「混用」を調査しました。「俗字」「本字」は試験採録です。"],
+  relation:["漢字・番号で絞り込み（例　汩）","二字のどちらからも引けます。備考の「別字」「通用」「混用」「本字」を調査しました。「俗字」は試験採録です。"],
   page:["本文ページ（例 643）","本文のページ番号を半角数字で入力してください。"]
 };
 const byParent = new Map(), notes = new Map(), references = new Map();
@@ -286,11 +286,18 @@ function renderRelations(q,out){
     const card=document.createElement("article");
     card.className="fact";
     const title=document.createElement("h2");
-    const prefix=["もと","本来","のち"].includes(qualifier)?qualifier:"";
+    let detail=qualifier==="-"?"":qualifier;
+    if(detail.startsWith("一説に")){
+      title.append("一説に、");
+      detail=detail.replace(/^一説に、?/,"");
+    }
+    const prefix=detail.match(/^(もと|本来|のち)(?:、|$)/)?.[1] || "";
+    if(prefix) detail=detail.slice(prefix.length).replace(/^、/,"");
+    const suffix=["とされている","とすべきもの"].includes(detail)?detail:"";
     const first=a==="-"?unlistedGlyph(ga):entryLink(a);
     const second=b==="-"?unlistedGlyph(gb):entryLink(b);
     if(kind==="俗字" || kind==="本字"){
-      title.append(first,"は"+prefix,second,"の"+kind);
+      title.append(first,"は"+prefix,second,"の"+kind+suffix);
     }else if(directed){
       title.append(first,"は"+prefix,second,"に通用する");
     }else{
@@ -299,8 +306,8 @@ function renderRelations(q,out){
       title.append(first,"と",second,"は"+prefix+phrase);
     }
     card.append(title);
-    if(qualifier!=="-" && !prefix && qualifier!=="説文では"){
-      part(card,"detail",qualifier);
+    if(detail && !suffix && detail!=="説文では"){
+      part(card,"detail",detail);
     }
     if(a==="-" || b==="-"){
       const glyph=a==="-"?ga:gb;
