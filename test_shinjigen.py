@@ -410,6 +410,10 @@ class DatabaseTest(unittest.TestCase):
     def test_structure_search(self):
         records = sj.read_relations(self.rows)
         for glyph, old in [
+            ("𠬶", "［侵のつくり］"), ("𰀁", "［半の下部の形］"), ("𠂋", "［后の口を除いた部分］"),
+            ("𱔞", "［囊の下部］"), ("𪟊", "［寡から宀を除いた形］"), ("𢆉", "［幸から土を除いた形］"),
+            ("𰧭", "［款から欠を除いた形］"), ("𭴘", "［盡の皿を除いた形］"), ("𱰭", "［葘の下部］"),
+            ("𰀂", "［虐の旧字の下部の形］"), ("𱼭", "［隉の右側］"),
             ("𬀷", "※(⿱𠂉昜)"), ("𭈎", "※(口＋芺)"), ("𫠥", "※(⿺𠃊丙)"), ("𭔰", "※(⿰豆寸)"),
             ("𰀒", "［丙を上下に二つ重ねた形］"), ("𨠅", "［酉と欠を左右に並べた形］"),
             ("𭩢", "［巨の下に木を置いた形］"), ("𥦓", "［穴の下に釆を置いた形］"),
@@ -649,7 +653,7 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual(pairs("厳", "異体"), [])
         self.assertEqual(pairs("最", "異体"), [("最", "冣", "一説に、同じ字の異体", "925")])
         self.assertEqual(pairs("鴈", "異体"), [("雁", "鴈", "もと同義の異体字", "8944")])
-        self.assertEqual(pairs("戸", "異体"), [("［后の口を除いた部分］", "戸", "-", "969")])
+        self.assertEqual(pairs("戸", "異体"), [("𠂋", "戸", "-", "969")])
 
     def test_koji_coverage(self):
         notes = {r.number: sj.split_note(r.note)[0] for r in self.rows}
