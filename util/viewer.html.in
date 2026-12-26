@@ -20,7 +20,9 @@ button:hover:not(:disabled),button:focus-visible{border-color:var(--jade);color:
 button:disabled{opacity:.45;cursor:default}
 input{flex:1;min-width:220px}
 #hint{margin:8px 0 0;font-size:14px}
-.examples{margin:10px 0 20px;gap:8px}
+details{margin:10px 0 16px}
+summary{cursor:pointer;color:var(--jade);font-size:14px}
+.examples{margin-top:8px;gap:8px}
 .examples button{padding:2px 9px;font-size:14px;background:transparent}
 nav{padding:12px 0;border-top:1px solid var(--rule)}
 nav button{padding:4px 14px}
@@ -53,13 +55,13 @@ mark{background:#ffe29b;color:inherit;border-radius:2px}
  padding:10px 14px;background:white;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
 .unlisted .glyph{font-size:26px;vertical-align:middle}
 .unlisted .code{display:inline-block;margin-left:14px;color:var(--muted)}
-.unlisted .place{text-align:right;font-size:13px}
+.unlisted .place{text-align:right;font-size:13px;white-space:nowrap}
 nav.single button{display:none}
 .hit{box-shadow:inset 4px 0 #bc4b32}
 @media(max-width:680px){
  main{padding:16px 12px 40px}
  .entry{padding:10px 8px;gap:7px;grid-template-columns:52px 58px 42px 1fr}
- .note{grid-column:1/-1}
+ .entry>.note{grid-column:1/-1}
  .note:empty{display:none}
  .filters input{flex-basis:100%;min-width:0}
  .filters select{flex:1;padding:7px 4px;min-width:0}
@@ -85,7 +87,9 @@ nav.single button{display:none}
 <button id="reset">クリア</button>
 </div>
 <p id="hint"></p>
-<div class="examples"><small>検索例</small>
+<details id="examples" open>
+<summary>検索例</summary>
+<div class="examples">
 <button>弁</button><button>2692'</button><button>MJ023112</button><button>U+8AAA</button>
 <button data-mode="source" data-value="俗字による">底本で「俗字による」</button>
 <button data-mode="source" data-value="陜 別字">底本で「陜」「別字」</button>
@@ -113,6 +117,7 @@ nav.single button{display:none}
 <button data-mode="comment" data-value="？">疑問符のある註</button>
 <button data-mode="key" data-value="--------">MJ未記載</button>
 </div>
+</details>
 <nav><span id="summary" role="status"></span><button id="previous">前へ</button><button id="next">次へ</button></nav>
 <div id="results"></div>
 </main>
@@ -658,8 +663,13 @@ $("kind").onchange=refresh;
 $("reset").onclick=()=>setQuery("","key");
 $("previous").onclick=()=>{start-=limit;update()};
 $("next").onclick=()=>{start+=limit;update()};
+const narrow=matchMedia("(max-width:680px)");
+$("examples").open=!narrow.matches;
 for(const b of document.querySelectorAll(".examples button")){
-  b.onclick=()=>setQuery(b.dataset.value??b.textContent,b.dataset.mode||"key",b.dataset.type);
+  b.onclick=()=>{
+    setQuery(b.dataset.value??b.textContent,b.dataset.mode||"key",b.dataset.type);
+    if(narrow.matches) $("examples").open=false;
+  };
 }
 // 参照先からブラウザの「戻る」で検索条件と読んでいた場所に戻れるようにする。
 $("results").addEventListener("click",event=>{
