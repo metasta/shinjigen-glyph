@@ -96,6 +96,8 @@ class DatabaseTest(unittest.TestCase):
             self.assertNotRegex(r.note, r"国　|↓|※（|；", r.number)
             for part in r.note.split(";"):
                 self.assertTrue(part, r.number)
+                if "国：" in part and not part.startswith("熟語："):
+                    self.assertTrue(part.startswith("国："), r.number)
                 if part.startswith("熟語："):
                     title = re.match(r"熟語：【([^】]+)】", part)
                     self.assertIsNotNone(title, r.number)
