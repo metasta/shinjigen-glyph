@@ -36,6 +36,8 @@ article{margin-bottom:16px;background:#fff;border:1px solid var(--rule);border-t
 .note>div+div{margin-top:6px}
 .label{font-size:12px;font-weight:600;padding:2px 5px;margin-right:6px;white-space:nowrap;border-radius:3px;color:#30574c;background:#dfeee7}
 .comment .label{color:#823a24;background:#f8e6dc}
+a{color:var(--jade);text-underline-offset:3px;text-decoration-thickness:1px}
+a:hover,a:focus-visible{color:#943b26}
 mark{background:#ffe29b;color:inherit;border-radius:2px}
 #results>button{margin:10px 8px 0 0;font-size:14px}
 .place{display:block;font-size:12px}
@@ -91,10 +93,12 @@ const fields = {
   related:["例　兔、叱","入力者註に「関連字」として明記した字で引きます。空欄で一覧を表示します。"],
   page:["本文ページ（例 643）","本文のページ番号を半角数字で入力してください。"]
 };
-const byParent = new Map(), notes = new Map();
+const byParent = new Map(), notes = new Map(), references = new Map();
 for(const row of data){
   if(!byParent.has(row[4])) byParent.set(row[4], []);
   byParent.get(row[4]).push(row);
+  references.set(row[0],row);
+  if(row[1]!=="--------") references.set(row[1],row);
   const [source,comment=""]=row[6].split("入力者註：");
   notes.set(row[0],{source:source.replace(/;$/,""),comment});
 }
@@ -122,7 +126,15 @@ function part(container,cls,text){
   container.append(el);
   return el;
 }
-function appendText(container,text,terms){
+function fragment(q,mode="key",kind="",offset=0){
+  const params=new URLSearchParams();
+  if(q) params.set("q",q);
+  if(mode!=="key") params.set("mode",mode);
+  if(kind) params.set("kind",kind);
+  if(offset) params.set("start",offset);
+  return params.toString()?"#"+params:"";
+}
+function appendText(container,text,terms,number){
   const ranges=[];
   for(const term of terms){
     for(let i=text.indexOf(term);i>=0;i=text.indexOf(term,i+term.length)){
@@ -133,16 +145,34 @@ function appendText(container,text,terms){
       ranges.push([i,end]);
     }
   }
-  let offset=0;
-  for(const [i,end] of ranges.sort((a,b)=>a[0]-b[0])){
-    if(end<=offset) continue;
-    if(i>offset) container.append(text.slice(offset,i));
-    const mark=document.createElement("mark");
-    mark.textContent=text.slice(Math.max(offset,i),end);
-    container.append(mark);
-    offset=end;
+  ranges.sort((a,b)=>a[0]-b[0]);
+  function write(node,from,to){
+    for(const [i,end] of ranges){
+      if(i>=to) break;
+      if(end<=from) continue;
+      if(i>from) node.append(text.slice(from,i));
+      const mark=document.createElement("mark");
+      mark.textContent=text.slice(Math.max(from,i),Math.min(to,end));
+      node.append(mark);
+      from=Math.min(to,end);
+    }
+    node.append(text.slice(from,to));
   }
-  container.append(text.slice(offset));
+  // 検字番号は直後の「字」が登録と合う場合だけ、MJ番号は見出しがある場合だけリンクする。
+  let offset=0;
+  for(const match of text.matchAll(/MJ[0-9]{6}|[1-9][0-9]*'?(?=「([^」]+)」)/g)){
+    const [key,glyph]=match, target=references.get(key), i=match.index;
+    if(!target || target[0]===number || (glyph && target[3]!==glyph)) continue;
+    if(i && /[0-9A-Za-z-]/.test(text[i-1])) continue;
+    write(container,offset,i);
+    const link=document.createElement("a");
+    link.href=fragment(key);
+    link.title=target[0]+"「"+target[3]+"」を引く";
+    offset=i+key.length;
+    write(link,i,offset);
+    container.append(link);
+  }
+  write(container,offset,text.length);
 }
 function showNote(line,n,raw,mode,terms){
   const box=part(line,"note","");
@@ -150,7 +180,7 @@ function showNote(line,n,raw,mode,terms){
   const note=notes.get(n);
   // 「入力者註：」の見出しや区切りを含む検索では元の文字列を表示する。
   if(mode==="note" && terms.some(term=>!note.source.includes(term) && !note.comment.includes(term))){
-    appendText(box,raw,terms);
+    appendText(box,raw,terms,n);
     return;
   }
   for(const key of ["source","comment"]){
@@ -161,7 +191,7 @@ function showNote(line,n,raw,mode,terms){
     label.textContent=key==="source"?"底本":"入力者註";
     block.append(label);
     const active=mode==="note" || mode===key || (mode==="related" && key==="comment");
-    appendText(block,note[key],active?terms:[]);
+    appendText(block,note[key],active?terms:[],n);
   }
 }
 function alternatives(out,q,mode){
@@ -184,6 +214,7 @@ function render(){
   const numbers=new Set(hits.map(r=>r[0])), parents=[...new Set(hits.map(r=>r[4]))];
   const out=$("results");
   out.replaceChildren();
+  if(start>=parents.length) start=0;
   const end=Math.min(start+limit,parents.length);
   $("summary").textContent=hits.length.toLocaleString("ja")+"件一致 ／ "+parents.length.toLocaleString("ja")+"組"+(end?"　"+(start+1)+"–"+end+"組目":"");
   $("previous").disabled=start===0;
@@ -200,7 +231,12 @@ function render(){
       const line=part(group,"entry"+(hit && (q||kind||mode!=="key")?" hit":""),"");
       part(line,"glyph",g==="-"?"□":g);
       const num=part(line,"num",n);
-      part(num,"place",page+"頁");
+      const place=document.createElement("a");
+      place.className="place";
+      place.href=fragment(String(page),"page");
+      place.textContent=page+"頁";
+      place.title="このページの見出しを表示";
+      num.append(place);
       part(line,"kind",k);
       const code=part(line,"code",m);
       const vs=[...g][1];
@@ -210,7 +246,23 @@ function render(){
     out.append(group);
   }
 }
-function refresh(){start=0;render()}
+function update(){
+  render();
+  const hash=fragment($("query").value,$("mode").value,$("kind").value,start);
+  history.replaceState(null,"",location.href.split("#")[0]+hash);
+}
+function restore(){
+  const params=new URLSearchParams(location.hash.slice(1));
+  $("query").value=params.get("q")||"";
+  for(const id of ["mode","kind"]){
+    $(id).value=params.get(id)||"";
+    if($(id).selectedIndex<0) $(id).selectedIndex=0;
+  }
+  const offset=Number(params.get("start"));
+  start=offset>0 && offset%limit===0 ? offset : 0;
+  render();
+}
+function refresh(){start=0;update()}
 function setQuery(q,mode){
   $("mode").value=mode;
   $("kind").value="";
@@ -221,11 +273,19 @@ $("query").oninput=refresh;
 $("mode").onchange=refresh;
 $("kind").onchange=refresh;
 $("reset").onclick=()=>setQuery("","key");
-$("previous").onclick=()=>{start-=limit;render()};
-$("next").onclick=()=>{start+=limit;render()};
+$("previous").onclick=()=>{start-=limit;update()};
+$("next").onclick=()=>{start+=limit;update()};
 for(const b of document.querySelectorAll(".examples button")){
   b.onclick=()=>setQuery(b.dataset.value||b.textContent,b.dataset.mode||"key");
 }
-render();
+// 参照先からブラウザの「戻る」で検索条件と読んでいた場所に戻れるようにする。
+$("results").addEventListener("click",event=>{
+  if(event.target.closest("a")) history.replaceState({y:scrollY},"");
+});
+window.addEventListener("hashchange",()=>{
+  restore();
+  window.scrollTo(0,history.state?.y||0);
+});
+restore();
 </script>
 </html>
