@@ -91,6 +91,7 @@ nav.single button{display:none}
 <button data-mode="relation" data-value="厂">略字「厂」が表す四字</button>
 <button data-mode="relation" data-value="窗" data-type="別体">「窗」の別体</button>
 <button data-mode="relation" data-value="賢">「賢」の原字と古字</button>
+<button data-mode="relation" data-value="𠤕">「𠤕」と「疑」「矣」</button>
 <button data-mode="related" data-value="兔">関連字「兔」</button>
 <button data-mode="comment" data-value="？">疑問符のある註</button>
 <button data-mode="key" data-value="--------">MJ未記載</button>
@@ -109,7 +110,7 @@ const fields = {
   source:["例　陜 別字","底本の抜粋・要約を検索します。空白で区切ると、すべての語を含む行に絞れます。"],
   comment:["例　酉 はね","入力者の観察や提案を検索します。空白で区切ると、すべての語を含む行に絞れます。"],
   related:["例　兔、叱","入力者註に「関連字」として明記した字で引きます。空欄で一覧を表示します。"],
-  relation:["漢字・番号で絞り込み（例　汩）","二字のどちらからも引けます。備考の「別字」「通用」「混用」「本字」「俗字」「原字」「略字」「別体」「異体」「古字」を調査しました。相手を特定できない説明は「底本の記述」で探せます。"],
+  relation:["漢字・番号で絞り込み（例　汩）","二字のどちらからも引けます。備考に基づく関係を種類ごとに絞れます。見出しでの分類は「漢字・番号」の「種別」で調べられます。相手を特定できない説明は「底本の記述」で探せます。"],
   page:["本文ページ（例 643）","本文のページ番号を半角数字で入力してください。"]
 };
 const byParent = new Map(), notes = new Map(), references = new Map();
@@ -349,7 +350,20 @@ function renderRelations(q,out){
         detail="";
       }
       title.append(first,"は"+prefix,second,"の原字"+(meaning?.[2]?"とされている":""));
-    }else if(kind==="俗字" || kind==="本字" || kind==="古字"){
+    }else if(kind==="正字"){
+      if(detail.startsWith("正字形とされたが")){
+        title.append(first,"は"+prefix,second,"の正字形とされた");
+        detail=detail.slice("正字形とされたが、".length);
+      }else if(detail==="正字形とした"){
+        title.append(second,"では、"+prefix,first,"を正字形とした");
+        detail="";
+      }else if(detail==="音符を巳とする形が正字"){
+        title.append(second,"の音符を「巳」とする",first,"が正字");
+        detail="";
+      }else{
+        title.append(first,"は"+prefix,second,"の正字");
+      }
+    }else if(["俗字","本字","古字","異形","誤字"].includes(kind)){
       if(kind==="俗字" && detail.startsWith("俗字として")){
         title.append(first,"は",second,"の"+detail);
         detail="";

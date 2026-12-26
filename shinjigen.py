@@ -119,8 +119,8 @@ def split_note(note):
     return source.removesuffix(";"), comment
 
 
-VARIANT_TERMS = {"別体", "異体"}
-DIRECTED_FORMS = {"俗字", "本字", "原字", "略字", "古字"} | VARIANT_TERMS
+VARIANT_TERMS = {"別体", "異体", "異形"}
+DIRECTED_FORMS = {"俗字", "本字", "原字", "略字", "古字", "正字", "誤字"} | VARIANT_TERMS
 RELATIONS = {"別字", "通用", "混用"} | DIRECTED_FORMS
 SECTIONS = {
     "なりたち": "なりたち：", "意味": "意味：", "参考": "（参考）",
@@ -129,6 +129,10 @@ SECTIONS = {
 # 限定は原則として備考の語句を使う。離れた箇所をまとめた場合は両方を照合する。
 QUALIFIERS = {
     "-": (), "もと": ("もと",), "本来": ("本来",), "のち": ("のち",),
+    "古くは、正字形とされたが、むしろ𠕁・冊・册と書くべきもの": (
+        "古くは", "正字形とされたが、むしろ𠕁・冊・册と書くべきもの"),
+    "もと、正字形とした": ("もと、", "を正字形とした"),
+    "一説に、音符を巳とする形が正字": ("一説に、音符巳", "が正字という"),
     "のち、とされた": ("のちに", "古字とされた"),
     "古くから、とされている": ("古くから", "古字とされている"),
     "熟語「刀自」": ("【刀自】",),
@@ -212,6 +216,27 @@ class Relation(NamedTuple):
     section: str
     page: int
     evidence: str
+
+
+def supports_seiji(part, source, a, ga, b, qualifier, index):
+    # 「正字形」は見出しに対する従来の扱い。底本が推す書き方とは区別する。
+    body = re.sub(r"\(MJ[0-9]{6}\)", "", part)
+    if "正字形" in body:
+        return b == source and (
+            (f"古くは{ga}が正字形とされたが" in body and qualifier.startswith("古くは、正字形"))
+            or (f"もと、{ga}を正字形とした" in body and qualifier == "もと、正字形とした"))
+    return (qualifier == "一説に、音符を巳とする形が正字" and a == source and index[a].kind == "旧字"
+            and b == index[a].parent and "音符己" in split_note(index[b].note)[0])
+
+
+def supports_goji(part, source, a, ga, b, gb, qualifier):
+    body = re.sub(r"\(MJ[0-9]{6}\)", "", part)
+    # 参考欄の「咜は誤字」は見出しの「咤」を相手に取る。
+    if ga + "は誤字" in body:
+        return b == source and qualifier == "-"
+    # 「常用漢字は誤字による」だけでは相手を特定できない。
+    return (a == source and gb + "の誤字" in body
+            and qualifier == ("もと" if "もと、" + gb + "の誤字" in body else "-"))
 
 
 def supports_koji(part, source, a, ga, b, gb, qualifier, index):
@@ -308,6 +333,8 @@ def supports_variant(part, source, a, ga, kind, b, gb, qualifier):
     body = re.sub(r"\(MJ[0-9]{6}\)", "", part)
     before = body.split(kind, 1)[0]
     if ("一説に" in before.rsplit("。", 1)[-1]) != qualifier.startswith("一説に"):
+        return False
+    if kind == "異形" and qualifier not in {"-", "一説に"}:
         return False
     if "同じ字の異体" in body or "同義の異体" in body:
         # 二字を対等に述べる「最と冣」「雁と鴈」は紙面の順に置く。
@@ -461,7 +488,13 @@ def read_relations(rows, path=ROOT / "relations.tsv"):
                     continue
                 if any(n == "-" and glyph not in part for n, glyph in endpoints):
                     continue
-                if kind == "古字":
+                if kind == "正字":
+                    if not supports_seiji(part, source, a, ga, b, qualifier, index):
+                        continue
+                elif kind == "誤字":
+                    if not supports_goji(part, source, a, ga, b, gb, qualifier):
+                        continue
+                elif kind == "古字":
                     if not supports_koji(part, source, a, ga, b, gb, qualifier, index):
                         continue
                 elif kind == "本字":

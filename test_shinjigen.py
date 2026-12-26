@@ -285,8 +285,8 @@ class DatabaseTest(unittest.TestCase):
     def test_relations(self):
         records = sj.read_relations(self.rows)
         self.assertEqual(len(records), len(set(records)))
-        self.assertEqual(len(records), 819)
-        self.assertEqual(len({r[:6] for r in records}), 748)
+        self.assertEqual(len(records), 831)
+        self.assertEqual(len({r[:6] for r in records}), 760)
         self.assertEqual({r.relation for r in records}, sj.RELATIONS)
         for r in records:
             self.assertIn(r.evidence, sj.split_note(self.index[r.source_number].note)[0])
@@ -389,7 +389,8 @@ class DatabaseTest(unittest.TestCase):
         records = sj.read_relations(self.rows)
         unlisted = [r for r in records if r.object == "-"]
         self.assertEqual(Counter(r.relation for r in unlisted),
-                         {"別字": 25, "通用": 3, "混用": 4, "俗字": 10, "原字": 27, "別体": 3, "異体": 2})
+                         {"別字": 25, "通用": 3, "混用": 4, "俗字": 10, "原字": 27,
+                          "別体": 3, "異体": 2, "異形": 1, "誤字": 3})
         for r in unlisted:
             self.assertIn(r, sj.find_relations(self.rows, records, r.object_glyph))
         for key in ("陜", "u+965c", "MJ027593"):
@@ -613,6 +614,42 @@ class DatabaseTest(unittest.TestCase):
                           sj.find_relations(self.rows, records, "賢")},
                          {("臤", "原字", "一説に"), ("臤", "古字", "一説に")})
 
+    def test_ikei_seiji_goji_coverage(self):
+        notes = {r.number: sj.split_note(r.note)[0] for r in self.rows}
+        self.assertIn("形声。音符牙。もと、冱の誤字", notes["544"])
+        self.assertIn("もと、𪓑(MJ056391)を正字形とした", notes["9841"])
+        records = sj.read_relations(self.rows)
+        for kind, count, excluded in [
+            ("異形", 3, set()),
+            ("正字", 3, {"615", "3948", "4581"}),
+            ("誤字", 6, {"7909", "9461", "9497"}),
+        ]:
+            sources = {n for n, note in notes.items() if kind in note}
+            hits = sj.find_relations(self.rows, records, relation=kind)
+            self.assertEqual(len(sources), count + len(excluded))
+            self.assertEqual(len(hits), count)
+            self.assertEqual({r.source_number for r in hits}, sources - excluded)
+        self.assertEqual(sum(r.kind == "誤字" for r in self.rows), 34)
+
+    def test_ikei_seiji_goji_search(self):
+        records = sj.read_relations(self.rows)
+
+        def search(key, kind):
+            return [(r.subject, r.object, r.qualifier) for r in sj.find_relations(self.rows, records, key, kind)]
+
+        self.assertEqual(search("皃", "異形"), [("6755", "7846", "-")])
+        self.assertEqual(search("明", "異形"), [("3293", "3291", "-")])
+        self.assertEqual(search("MJ031651", "異形"), [("5390", "-", "一説に")])
+        self.assertEqual(search("疑", "異形"), [])
+        self.assertEqual(search("7958", "正字"), search("7959", "正字"))
+        self.assertEqual(search("起", "正字"), [("7959", "7958", "一説に、音符を巳とする形が正字")])
+        self.assertEqual(search("MJ056391", "正字"), [("-", "9841", "もと、正字形とした")])
+        self.assertIn("むしろ𠕁・冊・册と書くべきもの", search("冊", "正字")[0][2])
+        self.assertEqual(search("MJ008211", "誤字"), [("-", "1073", "-")])
+        self.assertEqual(search("邪", "誤字"), [("8436", "8428", "-")])
+        self.assertEqual(search("冱", "誤字"), [("544", "542", "もと")])
+        self.assertEqual(search("MJ029382", "誤字"), [("9618", "-", "もと")])
+
     def test_invalid_relations(self):
         header = "\t".join(sj.Relation._fields[:-1]) + "\n"
         def line(fields):
@@ -625,6 +662,19 @@ class DatabaseTest(unittest.TestCase):
                 valid + valid, valid.replace("137", "99999"), valid.replace("仙", "僊"),
                 valid.replace("俗字", "未定義"), valid.replace("もと", "不明"),
                 valid.replace("45", "79"), valid.replace("意味", "参考"),
+                line("2223 庿 異形 7846 皃 - 2223 なりたち 333"),
+                line("5255 盟 異形 3291 明 - 5255 なりたち 692"),
+                line("5390 矣 異形 5088 疑 一説に 5390 なりたち 706"),
+                line("5390 矣 異形 - 𠤕 - 5390 なりたち 706"),
+                line("510 𠕋 正字 508 冊 古くは 508 なりたち 100"),
+                line("4581 炭 正字 4582 炭 - 4581 なりたち 618"),
+                line("7959 起 正字 7958 起 - 7959 なりたち 966"),
+                line("2070 巳 正字 2069 己 一説に、音符を巳とする形が正字 7959 なりたち 966"),
+                line("- 𪓑 正字 9841 黽 - 9841 部首解説 1167"),
+                line("544 冴 誤字 542 冱 - 544 意味 103"),
+                line("1073 咤 誤字 - 咜 - 1073 参考 181"),
+                line("7909 賓 誤字 7910 賓 もと 7909 なりたち 960"),
+                line("9497 闘 誤字 9499 鬬 - 9497 なりたち 1138"),
                 line("401 䑑 古字 400 僕 - 400 なりたち 80"),
                 line("5507 礼 古字 5505 礼 - 5505 なりたち 717"),
                 line("74 弍 古字 7879 弐 - 7879 なりたち 956"),
