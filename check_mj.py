@@ -29,13 +29,48 @@ def read_mj(path):
                 yield values.get("C", ""), values.get("D", ""), values.get("F", "")
 
 
+def note_references(note):
+    # 抜粋では半角の開き括弧の直前の字を照合する。入力者註には別の候補や部品の番号もある。
+    source, _, comment = note.partition("入力者註：")
+    for glyph, mj in re.findall(r"(.[\U000E0100-\U000E01EF]?)\((MJ[0-9]+)", source):
+        yield mj, glyph
+    for mj in re.findall(r"MJ[0-9]+", comment):
+        yield mj, None
+
+
+def note_error(mj, glyph, table):
+    if mj not in table:
+        return "一覧表に未収録"
+    if glyph is None:
+        return None
+    ucs, ivs = table[mj]
+    if len(glyph) == 2:
+        pair = "_".join(f"{ord(c):04X}" for c in glyph)
+        if pair not in re.findall(r"[0-9A-F]+_[0-9A-F]+", ivs):
+            return f"{glyph} の IVS {pair} が不一致"
+    elif f"U+{ord(glyph):04X}" not in re.findall(r"U\+[0-9A-F]+", ucs):
+        return f"{glyph} の UCS U+{ord(glyph):04X} が不一致"
+    return None
+
+
 def check(path):
     records = read_mj(path)
     if next(records) != ("MJ文字図形名", "対応するUCS", "実装したMoji_JohoコレクションIVS"):
         raise ValueError("一覧表の列名が Ver.006.02 と一致しません")
     table = {mj: (ucs, ivs) for mj, ucs, ivs in records}
     count = missing = compatible = errors = selectors = 0
+    annotated = comments = 0
     for r in load():
+        for mj, glyph in note_references(r.note):
+            if glyph is None:
+                comments += 1
+            else:
+                annotated += 1
+            error = note_error(mj, glyph, table)
+            if error:
+                print(r.number, "備考", mj, error)
+                errors += 1
+
         if r.mj == "--------":
             missing += 1
             continue
@@ -63,6 +98,7 @@ def check(path):
                 print(r.number, r.mj, pair, "MJ の IVS", ivs)
                 errors += 1
     print(f"照合 {count}件、うち互換漢字 {compatible}件、IVS {selectors}件")
+    print(f"備考の文字と照合 {annotated}件、入力者註の番号を照合 {comments}件")
     print(f"MJ文字図形名なし {missing}件、未確認の差異 {errors}件")
     return int(errors > 0)
 

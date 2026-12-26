@@ -1,11 +1,13 @@
 import csv
 import json
+import re
 import sqlite3
 import unittest
 from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import check_mj
 import shinjigen as sj
 
 
@@ -57,6 +59,29 @@ class DatabaseTest(unittest.TestCase):
             if sep:
                 self.assertEqual(glyph, self.index[r.parent].glyph, r.number)
         self.assertTrue(self.index["4235"].note.startswith("浜の旧字(A);"))
+
+    def test_note_mj_references(self):
+        for r in self.rows:
+            refs = list(check_mj.note_references(r.note))
+            names = re.findall(r"(?i)MJ[0-9]+", r.note)
+            self.assertEqual([mj for mj, _ in refs], names, r.number)
+            for mj in names:
+                self.assertRegex(mj, r"^MJ[0-9]{6}$", r.number)
+
+        # 4185では同じ基底文字に異なるセレクタが付く。5111は第2列が未記載でも註に番号がある。
+        self.assertEqual(list(check_mj.note_references(self.index["4185"].note)),
+                         [("MJ016161", "瀞\U000E0103"), ("MJ016159", "瀞\U000E0106")])
+        self.assertEqual(list(check_mj.note_references(self.index["5111"].note)),
+                         [("MJ017787", None)])
+
+    def test_note_mj_errors(self):
+        table = {"MJ016161": ("U+701E", "701E_E0103")}
+        self.assertIsNone(check_mj.note_error("MJ016161", "瀞", table))
+        self.assertIsNone(check_mj.note_error("MJ016161", "瀞\U000E0103", table))
+        self.assertIsNone(check_mj.note_error("MJ016161", None, table))
+        self.assertIn("IVS", check_mj.note_error("MJ016161", "瀞\U000E0106", table))
+        self.assertIn("UCS", check_mj.note_error("MJ016161", "静", table))
+        self.assertIn("未収録", check_mj.note_error("MJ016159", None, table))
 
     def test_kai_glyphs(self):
         # 603ページ。親字と俗字はともに U+6F11 で、MJ文字図形名が異なる。
