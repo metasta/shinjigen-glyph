@@ -6,7 +6,7 @@
 
 ## 字形を引く
 
-閲覧用の `shinjigen.html` が手元にあれば、ブラウザで開くだけで検索できます。通信は不要です。リポジトリのソースから作る場合は、ルートで次のコマンドを実行し、`build/shinjigen.html` を開きます。Python 3.9以降の標準ライブラリだけを使います。
+配布用の `shinjigen-glyph.zip` を入手した場合は展開してください。閲覧用の `shinjigen.html` が手元にあれば、ブラウザで開くだけで検索できます。通信は不要です。リポジトリのソースから作る場合は、ルートで次のコマンドを実行し、`build/shinjigen.html` を開きます。Python 3.9以降の標準ライブラリだけを使います。
 
 ```sh
 python3 shinjigen.py build
@@ -105,6 +105,16 @@ python3 shinjigen.py unlisted --category 象形図 'ちり取り 両手'
 検字番号は末尾に `'` が付くことがあるので文字列で扱います。文字の正規化は、互換漢字や異体字セレクタを区別できなくなる原因になります。読み込みの際は元の文字列を保持してください。
 
 [元データと出力列の対応](DATABASE.md#見出しとページ) · [SQLiteで備考を検索する](DATABASE.md#sqliteで備考を検索する) · [SQLiteで二字の関係を調べる](DATABASE.md#sqliteで二字の関係を調べる)
+
+## 配布用ZIPを作る
+
+```sh
+python3 shinjigen.py package
+```
+
+`build/shinjigen-glyph.zip` に上記の5ファイルと、データ仕様の `DATABASE.md`、出典と利用条件の `NOTICE.txt`、この7ファイルの照合用の `SHA256SUMS` を収めます。ZIPの内容は毎回元データから生成します。`build/` にある展開済みのファイルも更新するには、別途 `build` を実行してください。
+
+展開後にファイルの破損を調べるには、展開先で `shasum -a 256 -c SHA256SUMS`（macOS）または `sha256sum -c SHA256SUMS`（Linux）を実行します。
 
 ## 出典と利用について
 

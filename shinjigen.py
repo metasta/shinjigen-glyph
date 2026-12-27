@@ -8,11 +8,13 @@ import sqlite3
 import sys
 import unicodedata
 from contextlib import closing
+from hashlib import sha256
 from html import escape
 from itertools import groupby
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import NamedTuple
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parent
 HEADS = {"親字", "新字"}
@@ -1445,11 +1447,35 @@ def build(rows, directory, relations=None):
             path.replace(directory / path.name)
 
 
+# build/ には手元の作業ファイルも置ける。新しく生成した5ファイルだけを採る。
+EXPORTS = ("shinjigen.html", "shinjigen.tsv", "shinjigen.relations.tsv",
+           "shinjigen.unlisted.tsv", "shinjigen.sqlite3")
+
+
+def package(rows, directory, relations=None):
+    directory.mkdir(exist_ok=True)
+    with TemporaryDirectory(dir=directory) as temp:
+        stage = Path(temp)
+        build(rows, stage, relations)
+        archive = stage / "shinjigen-glyph.zip"
+        sums = []
+        with ZipFile(archive, "w") as bundle:
+            for name in (*EXPORTS, "DATABASE.md", "NOTICE.txt"):
+                path = (stage if name in EXPORTS else ROOT) / name
+                data = path.read_bytes()
+                sums.append(f"{sha256(data).hexdigest()}  {name}\n")
+                # ファイルの更新日時や絶対パスをZIPに持ち込まない。
+                bundle.writestr(ZipInfo(name), data, compress_type=ZIP_DEFLATED)
+            bundle.writestr(ZipInfo("SHA256SUMS"), "".join(sums), compress_type=ZIP_DEFLATED)
+        return archive.replace(directory / archive.name)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("check", help="全行を検査")
     commands.add_parser("build", help="build/ に HTML、TSV と SQLite を生成")
+    commands.add_parser("package", help="閲覧用HTMLとデータを作り直して配布用ZIPにまとめる")
     query = commands.add_parser("find", help="検字番号・MJ文字図形名・UCS・漢字で親字と異体字を検索")
     query.add_argument("key", nargs="?", help="検索語。底本の記述・入力者註・関連字は省略すると一覧")
     target = query.add_mutually_exclusive_group()
@@ -1493,6 +1519,9 @@ def main():
             return 0 if hits else 1
         if args.command == "check":
             check_descriptions(relations, read_descriptions())
+        if args.command == "package":
+            path = package(rows, ROOT / "build", relations)
+            print(f"配布用ZIPを生成しました　{path.name}")
         if args.command == "build":
             build(rows, ROOT / "build", relations)
             print("build/ に閲覧用HTML、TSV、SQLiteを生成しました")

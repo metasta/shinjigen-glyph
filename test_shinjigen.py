@@ -5,9 +5,11 @@ import sqlite3
 import unittest
 from collections import Counter, defaultdict
 from contextlib import closing
+from hashlib import sha256
 from html import escape
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from zipfile import ZipFile
 
 import check_mj
 import shinjigen as sj
@@ -1492,6 +1494,33 @@ class DatabaseTest(unittest.TestCase):
             found = [r for r in records if r.relation == kind]
             self.assertEqual((int(facts), int(sources)), (len({r[:6] for r in found}), len(found)), kind)
         self.assertIn(f"| 合計 | {len({r[:6] for r in records}):,} | {len(records):,} |", guide)
+
+    def test_package(self):
+        with TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            # 既存の生成物や私用ファイルを読み込んだり上書きしたりしない。
+            (directory / "source").mkdir()
+            for name in ("source/test.pdf", "test.PDF", "shinjigen.html", "shinjigen.memo.tsv"):
+                (directory / name).write_bytes(b"private")
+            archive = sj.package(self.rows, directory)
+            self.assertEqual(archive, directory / "shinjigen-glyph.zip")
+            self.assertEqual((directory / "shinjigen.html").read_bytes(), b"private")
+            with ZipFile(archive) as bundle:
+                self.assertIsNone(bundle.testzip())
+                self.assertCountEqual(bundle.namelist(), [
+                    "shinjigen.html", "shinjigen.sqlite3", "shinjigen.tsv", "shinjigen.relations.tsv",
+                    "shinjigen.unlisted.tsv", "DATABASE.md", "NOTICE.txt", "SHA256SUMS"])
+                sums = bundle.read("SHA256SUMS").decode("ascii").splitlines()
+                self.assertEqual(sums, [f"{sha256(bundle.read(name)).hexdigest()}  {name}"
+                                        for name in bundle.namelist() if name != "SHA256SUMS"])
+                self.assertIn("新字源字形表", bundle.read("shinjigen.html").decode("utf-8"))
+                for name in ("NOTICE.txt", "DATABASE.md"):
+                    self.assertEqual(bundle.read(name), (sj.ROOT / name).read_bytes())
+            original = archive.read_bytes()
+            self.assertEqual(sj.package(self.rows, directory).read_bytes(), original)
+            with self.assertRaises(ValueError):
+                sj.package(self.rows, directory, relations=[])
+            self.assertEqual(archive.read_bytes(), original)
 
     def test_exports(self):
         with TemporaryDirectory() as tmp:
