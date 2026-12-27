@@ -237,6 +237,23 @@ python3 shinjigen.py relations ⿰豆寸
 
 [字形と出典の対応表](REVIEW.md#見出しのない字形の照合)には、文字を特定した根拠と、字形説明を残した例があります。
 
+### 図や部品を説明から探す
+
+「見出しのない字形」で「字形説明のみ」を選ぶと、文字を特定せずに記録した183種類を一覧できます。さらに絞るには、同じ選択欄で「字の一部」「部品の配置」「象形図」「細部の違い」「線の形」「古い字形」のいずれかを選びます。[分類の基準と例](REVIEW.md#字形説明の分類)も参照してください。
+
+たとえば「象形図」を選び、`ちり取り 両手` と入力すると、514ページの「棄」と765ページの「糞」の図が見つかります。空白で区切った語は順不同です。リンクを選ぶと、その形を使った関係と出典を読めます。関係の表と索引で表記が異なる場合は、リンクの下に元の表記も示します。
+
+コマンドラインでは `unlisted` で同じ索引を検索できます。検索語を省くと、指定した分類の全件を表示します。
+
+```sh
+python3 shinjigen.py unlisted --category 象形図 'ちり取り 両手'
+python3 shinjigen.py unlisted --category 古い字形
+python3 shinjigen.py unlisted --category 字形説明のみ
+python3 shinjigen.py unlisted '微 山'
+```
+
+出典を読むには、検索結果の先頭列 `glyph` をそのまま `relations` に渡します。たとえば `python3 shinjigen.py relations '［ちりとりを両手でもった形］'` で「糞」の説明を読めます。
+
 ## 同じ字に見えるとき
 
 たとえば「憧」は、検字番号 `2692` と `2692'` のどちらも `U+61A7` です。字形はMJ文字図形名で区別できます。
@@ -268,7 +285,7 @@ python3 shinjigen.py relations ⿰豆寸
 
 - `build/shinjigen.tsv` は見出し付きの全8列です。第1〜7列と欠損値の表記は元の表と同じです。
 - `build/shinjigen.relations.tsv` は[関係の元データ](relations.tsv)に根拠となる備考の記述を加えた表です。列の読み方は[校訂記録](REVIEW.md#関係の表の読み方と検査)を参照してください。
-- `build/shinjigen.unlisted.tsv` は見出しのない字形の索引です。列の意味は下の `unlisted` テーブルと同じです。UCSとMJ文字図形名の未記載は `-`、構成の説明がない場合は空欄です。
+- `build/shinjigen.unlisted.tsv` は見出しのない字形の索引です。列の意味は下の `unlisted` テーブルと同じです。UCSとMJ文字図形名の未記載は `-`、`structure`、`category`、`description` の未記載は空欄です。
 - `build/shinjigen.sqlite3` の `entries` テーブルは先頭に掲載順（`position`）を加えた9列です。第2〜4列の未記載値はSQLの `NULL` に変換し、空の備考は空文字列のまま残します。`variants` ビューでは、異体字の各行に親字の漢字とMJ文字図形名を付けています。
 
 たとえば次のSQLで、旧字の一覧を新字と対にして掲載順に取得できます。
@@ -322,6 +339,16 @@ WHERE relation = '原字' AND glyph = '膱';
 `relation_lookup` には一つの出典行が二字の側から1回ずつ現れます。出典数の集計には `relations` を使ってください。
 
 `unlisted` テーブルの `glyph` は字形の表記、`ucs` は基底文字の符号位置、`mj` は出典に添えたMJ文字図形名、`structure` は構成の説明です。`ucs`、`mj`、`structure` は記載がなければ `NULL` です。`citations` はその字形が関わる出典行数、`first_page` はその中で最も小さい本文ページです。二字とも見出しのない関係は、両方の字形の行数に含まれます。
+
+索引の末尾2列には、字形説明のみの行に限り、検索用の分類 `category` と表記をそろえた説明 `description` を収めました。他の行ではこの2列は `NULL` です。同じ語で探せても、図が同じとは限りません。関係の表とは `glyph` で結びます。
+
+```sql
+SELECT u.description, r.source_number, r.page, r.evidence
+FROM unlisted AS u
+JOIN relation_lookup AS r ON r.number IS NULL AND r.glyph = u.glyph
+WHERE u.category = '象形図' AND u.description LIKE '%ちり取り%'
+ORDER BY r.page;
+```
 
 たとえば、字形の構成から「豆寸」を探して、その形が現れる出典を読むには、`glyph` で二つの表を結びます。
 
@@ -452,7 +479,7 @@ ORDER BY page;
 
 ## 修正と再検査
 
-修正の根拠、ページ索引の作り方、今後の照合手順は[校訂記録](REVIEW.md)にまとめました。備考が空でも第6列の後ろのタブを残します。編集後は以下を実行してください。
+修正の根拠、ページ索引の作り方、今後の照合手順は[校訂記録](REVIEW.md)にまとめました。備考が空でも第6列の後ろのタブを残します。関係の表で字形説明を追加・変更・削除したときは、[字形説明の分類表](descriptions.tsv)の対応する行も更新します。編集後は以下を実行してください。
 
 ```sh
 python3 shinjigen.py check
