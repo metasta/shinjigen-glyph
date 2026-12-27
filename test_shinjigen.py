@@ -1480,7 +1480,7 @@ class DatabaseTest(unittest.TestCase):
         self.assertCountEqual(links, [p.name for p in forms.glob("*.yml") if p.name != "config.yml"])
 
     def test_documentation(self):
-        for name in ("README.md", "SEARCH.md", "DATABASE.md", "REVIEW.md", "REUSE.md",
+        for name in ("README.md", "README.en.md", "SEARCH.md", "DATABASE.md", "REVIEW.md", "REUSE.md",
                      "CHANGELOG.md", "RELEASE.md", "CONTRIBUTING.md"):
             doc = (sj.ROOT / name).read_text(encoding="utf-8")
             for link in re.findall(r"\]\(([^)]+)\)", doc):
@@ -1606,6 +1606,12 @@ class DatabaseTest(unittest.TestCase):
                         self.assertEqual((link[2] or "-", link[3], link[4], link[5] or "-", link[6]), r[:5])
                         self.assertEqual(link[7:], (int(r.qualifier != "-"), r.source_number, r.section, r.page))
                     self.assertEqual(len(set(groups.values())), len(groups))
+                    english = (sj.ROOT / "README.en.md").read_text(encoding="utf-8")
+                    query, = re.findall(r"```sql\n(.*?)```", english, re.S)
+                    results = con.execute(query).fetchall()
+                    self.assertEqual([row[0] for row in results], ["2692", "2692'"])
+                    for row in results:
+                        self.assertIn("| " + " | ".join(map(str, row)) + " |", english)
                     guide = bundle.read("REUSE.md").decode("utf-8")
                     example, totals = re.findall(r"```sql\n(.*?)```", guide, re.S)
                     self.assertEqual(con.execute(example).fetchone()[1:5], ("仙", "俗字", "僊", 1))

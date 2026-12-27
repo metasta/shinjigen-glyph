@@ -1,5 +1,7 @@
 # 新字源字形表
 
+[English](README.en.md)
+
 [![リリース](https://img.shields.io/github/v/release/metasta/shinjigen-glyph)](https://github.com/metasta/shinjigen-glyph/releases/latest)
 [![検査と生成](https://github.com/metasta/shinjigen-glyph/actions/workflows/check.yml/badge.svg?branch=master)](https://github.com/metasta/shinjigen-glyph/actions/workflows/check.yml)
 [![コードはMIT](https://img.shields.io/badge/code-MIT-15647E)](LICENSE-MIT)

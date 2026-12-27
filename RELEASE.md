@@ -44,6 +44,6 @@ python3 shinjigen.py reuse
 
 ZIP自体のSHA-256は、実際に添付するファイルに対して `shasum -a 256 shinjigen-glyph-reuse.zip` などで求めます。SQLiteのバージョンなどによって、格納した値が同じでもZIPのバイト列は異なる場合があります。
 
-公開後は `master` の [CITATION.cff](CITATION.cff) で `version`、`date-released`（公開日）、`url`（その版のリリースページ）を更新し、READMEの引用例も確認します。候補版の作業中は直近の正式版の引用情報を残します。
+公開後は `master` の [CITATION.cff](CITATION.cff) で `version`、`date-released`（公開日）、`url`（その版のリリースページ）を更新し、[日本語](README.md#データを引用する)と[英語](README.en.md#citation-and-reuse)の引用例も確認します。候補版の作業中は直近の正式版の引用情報を残します。
 
 公開後に修正するときは、新しい版番号で変更履歴を追加します。公開済みのタグと添付ファイルはそのまま残します。
