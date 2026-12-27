@@ -1398,6 +1398,22 @@ class DatabaseTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "関係との不一致"):
                 sj.check_descriptions(records, altered)
 
+    def test_find_unlisted(self):
+        index = sj.unlisted_index(sj.read_relations(self.rows))
+        search = sj.find_unlisted
+        self.assertEqual(search(index), index)
+        self.assertEqual(search(index, category="字形説明のみ"), [r for r in index if r.ucs == "-"])
+        for category in sj.DESCRIPTION_CATEGORIES:
+            self.assertEqual(search(index, category=category), [r for r in index if r.category == category])
+        self.assertEqual([r.first_page for r in search(index, "両手　ちり取り", "象形図")], [514, 765])
+        self.assertEqual([r.first_page for r in search(index, "ちりとり")], [765])
+        self.assertEqual(search(index, "舟月")[0].citations, 4)
+        self.assertEqual(search(index, "象形図", "線の形"), [])
+        self.assertEqual(search(index, "-"), [])
+        self.assertEqual(search(index, "⿰豆寸")[0].glyph, "𭔰")
+        self.assertEqual(search(index, "※(⿰豆寸)"), search(index, "u+2d530"))
+        self.assertEqual(search(index, "mj014838")[0].glyph, "歰")
+
     def test_bad_description(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "descriptions.tsv"

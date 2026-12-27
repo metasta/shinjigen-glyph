@@ -1297,6 +1297,24 @@ def unlisted_index(relations):
     return sorted(result, key=lambda row: row.first_page)
 
 
+def find_unlisted(index, key="", category=None):
+    terms = key.split()
+    result = []
+    for row in index:
+        if category == "字形説明のみ":
+            if not row.category:
+                continue
+        elif category and category != row.category:
+            continue
+        fields = [row.glyph, row.category, row.description]
+        if row.structure:
+            fields.extend((f"※({row.structure})", f"［{row.structure}］"))
+        if all(any(term in field for field in fields)
+               or (term != "-" and term.upper() in (row.ucs, row.mj)) for term in terms):
+            result.append(row)
+    return result
+
+
 def build(rows, directory, relations=None):
     if relations is None:
         relations = read_relations(rows)
@@ -1431,6 +1449,10 @@ def main():
     links = commands.add_parser("relations", help="二字のどちらからでも関係と出典を検索")
     links.add_argument("key", nargs="?", help="漢字・検字番号・MJ文字図形名・UCS・+部品。省略で全件")
     links.add_argument("--type", choices=sorted(RELATIONS), help="関係の種類で絞り込む")
+    unlisted = commands.add_parser("unlisted", help="見出しのない字形を検索")
+    unlisted.add_argument("key", nargs="?", default="", help="字形・説明・MJ文字図形名・UCS（空白区切りで全語一致）")
+    unlisted.add_argument("--category", choices=sorted(DESCRIPTION_CATEGORIES | {"字形説明のみ"}),
+                          help="字形説明の分類で絞り込む")
     args = parser.parse_args()
     try:
         rows = load()
@@ -1441,6 +1463,10 @@ def main():
             write_tsv(hits, sys.stdout)
             return 0 if hits else 1
         relations = read_relations(rows)
+        if args.command == "unlisted":
+            hits = find_unlisted(unlisted_index(relations), args.key, args.category)
+            write_tsv(hits, sys.stdout, Unlisted._fields)
+            return 0 if hits else 1
         if args.command == "relations":
             hits = find_relations(rows, relations, args.key, args.type)
             write_tsv(hits, sys.stdout, Relation._fields)
