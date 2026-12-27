@@ -1472,9 +1472,16 @@ class DatabaseTest(unittest.TestCase):
             self.assertEqual(sj.find_relations(self.rows, records, mj),
                              sj.find_relations(self.rows, records, glyph))
 
+    def test_issue_form_links(self):
+        guide = (sj.ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
+        links = re.findall(r"issues/new\?template=([\w-]+\.yml)", guide)
+        forms = sj.ROOT / ".github" / "ISSUE_TEMPLATE"
+        self.assertTrue(links)
+        self.assertCountEqual(links, [p.name for p in forms.glob("*.yml") if p.name != "config.yml"])
+
     def test_documentation(self):
         for name in ("README.md", "SEARCH.md", "DATABASE.md", "REVIEW.md", "REUSE.md",
-                     "CHANGELOG.md", "RELEASE.md"):
+                     "CHANGELOG.md", "RELEASE.md", "CONTRIBUTING.md"):
             doc = (sj.ROOT / name).read_text(encoding="utf-8")
             for link in re.findall(r"\]\(([^)]+)\)", doc):
                 if link.startswith(("https://", "http://")):

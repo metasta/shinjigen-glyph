@@ -7,7 +7,7 @@
 
 『角川 新字源 改訂版』（小川環樹・西田太一郎・赤塚忠編、角川書店、1997年1月20日発行の改訂版二四版）に掲げられた字形を、検字番号順にまとめた表です。親字とその異体字の関係、対応するMJ文字図形名、字形についての記述を調べられます。
 
-**[再利用版をダウンロード（ZIP）](https://github.com/metasta/shinjigen-glyph/releases/latest/download/shinjigen-glyph-reuse.zip)** · [リリース一覧](https://github.com/metasta/shinjigen-glyph/releases) · [変更履歴](CHANGELOG.md) · [引用例](#データを引用する) · [利用条件](#出典と利用について)
+**[再利用版をダウンロード（ZIP）](https://github.com/metasta/shinjigen-glyph/releases/latest/download/shinjigen-glyph-reuse.zip)** · [リリース一覧](https://github.com/metasta/shinjigen-glyph/releases) · [変更履歴](CHANGELOG.md) · [誤りの報告](CONTRIBUTING.md) · [引用例](#データを引用する) · [利用条件](#出典と利用について)
 
 - **字形を照合・集計する**　[再利用版](REUSE.md)のZIPを展開し、TSV 3点またはSQLiteを使います。備考・根拠文・限定文は含みません。
 - **字形を検索して根拠を読む**　研究版を手元で生成し、[ブラウザで検索](#字形を引く)できます。再利用版と照合するときは、[同じ版のリリース](https://github.com/metasta/shinjigen-glyph/releases)から「Source code (zip)」を取得してください。ソースには底本の抜粋・要約が含まれます。
@@ -155,16 +155,6 @@ python3 shinjigen.py unlisted --category 象形図 'ちり取り 両手'
 
 ## 修正と再検査
 
-字形表の元データは `shinjigen.*.txt` の10ファイルです。本文ページは [pages.tsv](pages.tsv)、関係と出典は [relations.tsv](relations.tsv) に記録しています。
-
-修正の根拠、ページ索引の作り方、今後の照合手順は[校訂記録](REVIEW.md)にまとめました。備考が空でも第6列の後ろのタブを残します。関係の表で字形説明を追加・変更・削除したときは、[字形説明の分類表](descriptions.tsv)の対応する行も更新します。編集後は以下を実行してください。
-
-```sh
-python3 shinjigen.py check
-python3 -m unittest -v
-python3 shinjigen.py build
-```
-
-原典や照合用の資料はローカルの `source/` に置きます。`source/`、PDF、生成先の `build/` はGitの管理対象外です。検査・検索・生成に原典PDFは不要です。
+[誤りの報告・校訂の提案](CONTRIBUTING.md)では、字形、本文の記述、プログラムの問題に分けて報告先を案内しています。元データを編集したときは[検査手順](CONTRIBUTING.md#変更を提案する場合)に従ってください。
 
 MJ文字図形名を指定して組版する場合は、従来の `cat shinjigen.*.txt | sh util/shinjigen2tex.sh > build/shinjigen.tex` も使えます。事前に `build/` を作成してください。TeXの組版には `ipamjm` パッケージが必要です。

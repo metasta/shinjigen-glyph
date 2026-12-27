@@ -1,0 +1,38 @@
+name: "検索・生成プログラム"
+description: "閲覧用HTML、コマンド、TSV・SQLiteの検索や出力に関する問題"
+title: "[プログラム] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        分かる範囲で記入してください。投稿内容は公開されます。
+        原典PDF、紙面の画像、本文の長い転載、個人情報は載せないでください。
+  - type: input
+    id: version
+    attributes:
+      label: "版番号またはコミットID"
+      placeholder: "例　1.0.0（再利用版）／ 研究版、コミット e985d4d"
+  - type: input
+    id: environment
+    attributes:
+      label: "使用環境"
+      placeholder: "OS、ブラウザ、Python・SQLiteのバージョン、フォント名など"
+  - type: textarea
+    id: steps
+    attributes:
+      label: "再現手順"
+      placeholder: "実行したコマンド、検索対象、入力した語、絞り込み条件など"
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: "実際の結果"
+      placeholder: "表示された内容やエラー。ユーザー名・個人のパスなどは伏せてください。"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: "期待した結果"
+      placeholder: "表示されるはずの行、検字番号や件数など"

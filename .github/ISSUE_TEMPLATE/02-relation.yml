@@ -1,0 +1,43 @@
+name: "備考・字形間の関係"
+description: "備考、入力者註、二字の関係、索引の字形説明、採録漏れなどの確認"
+title: "[記述] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        分かる範囲で記入してください。投稿内容は公開されます。
+        原典PDF、紙面の画像、本文の長い転載、個人情報は載せないでください。
+  - type: input
+    id: version
+    attributes:
+      label: "版番号またはコミットID"
+      placeholder: "例　1.0.0（再利用版）／ 研究版、コミット e985d4d"
+  - type: input
+    id: entry
+    attributes:
+      label: "説明のある項目・対象の字形"
+      placeholder: "検字番号、見出し、熟語名や部品など、箇所が分かる情報"
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: "確認した底本の版・本文ページ・欄"
+      placeholder: "例　改訂版二四版、563ページ、意味欄"
+  - type: textarea
+    id: current
+    attributes:
+      label: "現在の記録"
+      placeholder: "対象の二字と関係の向き、限定、入力者註など。採録漏れならその旨を記入してください。"
+  - type: textarea
+    id: observation
+    attributes:
+      label: "気になる点と確認の根拠"
+      placeholder: "紙面で読める内容と、そこから判断したことを分けてください。"
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: "修正案"
+      placeholder: "関係の向き、語義・時代・異説などの限定、説明の追加や訂正など"

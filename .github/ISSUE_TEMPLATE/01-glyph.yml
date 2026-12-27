@@ -1,0 +1,43 @@
+name: "掲出字形・符号位置"
+description: "字形、MJ文字図形名、UCS、親字番号、種別などの確認"
+title: "[字形] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        分かる範囲で記入してください。投稿内容は公開されます。
+        原典PDF、紙面の画像、本文の長い転載、個人情報は載せないでください。
+  - type: input
+    id: version
+    attributes:
+      label: "版番号またはコミットID"
+      placeholder: "例　1.0.0（再利用版）／ 研究版、コミット e985d4d"
+  - type: input
+    id: entry
+    attributes:
+      label: "対象の見出し・検字番号または字形"
+      placeholder: "例　2692' 憧（番号が不明なら部品の位置など）"
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: "確認した底本の版・本文ページ"
+      placeholder: "例　改訂版二四版、388ページ"
+  - type: input
+    id: mapping
+    attributes:
+      label: "現在の対応や記録"
+      placeholder: "例　MJ011936、U+61A7、旧字"
+  - type: textarea
+    id: observation
+    attributes:
+      label: "気になる点と確認の根拠"
+      placeholder: "部品のどの画が、何と比べてどう違うか。表示に関わる場合はフォント名も記入できます。"
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: "修正案・候補"
+      placeholder: "対応するMJ文字図形名や、入力者註に残すとよい点など"
