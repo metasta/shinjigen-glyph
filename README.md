@@ -7,7 +7,7 @@
 
 『角川 新字源 改訂版』（小川環樹・西田太一郎・赤塚忠編、角川書店、1997年1月20日発行の改訂版二四版）に掲げられた字形を、検字番号順にまとめた表です。親字とその異体字の関係、対応するMJ文字図形名、字形についての記述を調べられます。
 
-**[再利用版をダウンロード（ZIP）](https://github.com/metasta/shinjigen-glyph/releases/latest/download/shinjigen-glyph-reuse.zip)** · [リリース一覧](https://github.com/metasta/shinjigen-glyph/releases) · [変更履歴](CHANGELOG.md) · [利用条件](#出典と利用について)
+**[再利用版をダウンロード（ZIP）](https://github.com/metasta/shinjigen-glyph/releases/latest/download/shinjigen-glyph-reuse.zip)** · [リリース一覧](https://github.com/metasta/shinjigen-glyph/releases) · [変更履歴](CHANGELOG.md) · [引用例](#データを引用する) · [利用条件](#出典と利用について)
 
 - **字形を照合・集計する**　[再利用版](REUSE.md)のZIPを展開し、TSV 3点またはSQLiteを使います。備考・根拠文・限定文は含みません。
 - **字形を検索して根拠を読む**　研究版を手元で生成し、[ブラウザで検索](#字形を引く)できます。再利用版と照合するときは、[同じ版のリリース](https://github.com/metasta/shinjigen-glyph/releases)から「Source code (zip)」を取得してください。ソースには底本の抜粋・要約が含まれます。
@@ -134,6 +134,14 @@ python3 shinjigen.py unlisted --category 象形図 'ちり取り 両手'
 展開後にファイルの破損を調べるには、展開先で `shasum -a 256 -c SHA256SUMS`（macOS）または `sha256sum -c SHA256SUMS`（Linux）を実行します。
 
 [GitHubでの検査と配布](RELEASE.md#githubでの検査と配布) · [版番号](VERSION) · [版管理と公開手順](RELEASE.md)
+
+## データを引用する
+
+[引用情報（CITATION.cff）](CITATION.cff)には公開版の書誌情報を記録しています。次は1.0.0を使った場合の引用例です。
+
+> metasta（2026）『新字源字形表』1.0.0［データセット］。https://github.com/metasta/shinjigen-glyph/releases/tag/v1.0.0
+
+個別の字形を取り上げるときは、たとえば「検字番号 `2692'`、底本388ページ、MJ011936」のように追記します。開発中のデータを使った場合はコミットIDを示してください。底本の本文を引用する場合は、辞書の書誌情報と該当ページを別に記します。
 
 ## 出典と利用について
 

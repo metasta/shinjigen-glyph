@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+type: dataset
+title: 新字源字形表
+message: "このデータを研究などで参照した場合は、使用した版を明記してください。Please cite the version of the dataset you used."
+authors:
+  - name: metasta
+version: "1.0.0"
+date-released: "2026-12-27"
+url: https://github.com/metasta/shinjigen-glyph/releases/tag/v1.0.0
+repository-code: https://github.com/metasta/shinjigen-glyph
+abstract: >-
+  『角川 新字源 改訂版』（1997年、改訂版二四版）の掲出字形を検字番号順に整理し、
+  MJ文字図形名、Unicodeの符号位置、親字・異体字の関係、字形に関する説明の出典を記録したデータセット。
+keywords:
+  - kanji
+  - glyphs
+  - Unicode
+  - Japanese lexicography
+  - 漢字
+  - 異体字
