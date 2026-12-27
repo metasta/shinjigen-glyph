@@ -426,6 +426,19 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual([r.source_number for r in sj.find_relations(self.rows, records, "MJ056870")],
                          ["8871"])
 
+    def test_different_forms_of_suan(self):
+        records = sj.read_relations(self.rows)
+        hits = sj.find_relations(self.rows, records, "𮅕")
+        self.assertEqual(hits, sj.find_relations(self.rows, records, "U+2E155"))
+        self.assertEqual([r.source_number for r in hits], ["895", "6205"])
+        self.assertEqual(len({r[:6] for r in hits}), 2)
+        for hit, description in zip(hits, ("［篡から厶を除いた形］", "［算の下の廾を大に替えた形］")):
+            self.assertEqual(sj.find_relations(self.rows, records, description), [hit])
+        self.assertEqual(sj.find_relations(self.rows, records, "MJ058270"), [])
+        self.assertEqual(sj.find_relations(self.rows, records, "𠦂"),
+                         sj.find_relations(self.rows, records, "［皐の白を除いた形］"))
+        self.assertEqual(sj.find_relations(self.rows, records, "MJ031726"), [])
+
     def test_wang_forms(self):
         records = sj.read_relations(self.rows)
         def sources(key):

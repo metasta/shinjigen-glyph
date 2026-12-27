@@ -301,7 +301,8 @@ function matchesEndpoint(n,glyph,sources,q){
   }
   if(!q || q===glyph) return true;
   if(isDescription(glyph)) return glyph==="※("+q+")";
-  if(q===[...glyph][0]) return true;
+  const [base]=glyph;
+  if(q===base || (q.startsWith("［") && glyph===base+q)) return true;
   const d=structures.get(glyph);
   if(d && [d,"※("+d+")","［"+d+"］"].includes(q)) return true;
   const code=q.toUpperCase();

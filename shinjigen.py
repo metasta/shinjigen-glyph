@@ -961,6 +961,7 @@ def valid_unlisted(glyph, listed):
         return True
     if glyph in {"ㄊ", "［横長の日］", "［㠭の下に衣の下部に似た形を置く］", "［こざとへんに左］",
                  "良［右下の左払いを省いた形］", "重［初画が横画］", "▽", "勹（シュン）", "［左右に向かい合う二つの形の下に廾を置いた字］",
+                 "𮅕［篡から厶を除いた形］", "𮅕［算の下の廾を大に替えた形］",
                  "㞷［中央の縦画は上下に続く］", "㞷［上部は止の形］",
                  "开［左の縦画がまっすぐな形］",
                  "与［下の横画が右の縦画を突き抜けない形］",
@@ -1185,6 +1186,8 @@ def find(rows, key, note=False, *, mode="key", kind=None, group=False):
 def matches_unlisted(glyph, evidence, key):
     if glyph.startswith(("※(", "［")):
         return key == glyph or glyph == f"※({key})"
+    if glyph[1:].startswith("［") and key == glyph[1:]:
+        return True
     description = structure(glyph, evidence)
     if description and key in (description, f"※({description})", f"［{description}］"):
         return True
