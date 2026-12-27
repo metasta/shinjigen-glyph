@@ -8,7 +8,7 @@
 
 ## 字形を引く
 
-研究版の `shinjigen-glyph.zip` を入手した場合は展開してください。閲覧用の `shinjigen.html` が手元にあれば、ブラウザで開くだけで検索できます。通信は不要です。リポジトリのソースから作る場合は、ルートで次のコマンドを実行し、`build/shinjigen.html` を開きます。Python 3.9以降の標準ライブラリだけを使います。
+研究版の `shinjigen-glyph.zip` を手元で作成した場合は展開してください。閲覧用の `shinjigen.html` が手元にあれば、ブラウザで開くだけで検索できます。通信は不要です。リポジトリのソースから作る場合は、ルートで次のコマンドを実行し、`build/shinjigen.html` を開きます。Python 3.9以降の標準ライブラリだけを使います。
 
 ```sh
 python3 shinjigen.py build
@@ -125,9 +125,9 @@ python3 shinjigen.py unlisted --category 象形図 'ちり取り 両手'
 
 [検査と生成](.github/workflows/check.yml)は、`master` へのpushとプルリクエストで動きます。Python 3.9と3.15でデータを検査し、テスト、生成、ZIPの展開と照合を行います。原典の目視確認と[MJ文字情報一覧表との再照合](REVIEW.md#再検査と今後の校訂)はローカルで行います。
 
-配布版を用意するときは、対象のブランチまたはタグを選び、[Actionsの「検査と生成」](https://github.com/metasta/shinjigen-glyph/actions/workflows/check.yml)を手動で実行します。両方のPython環境で検査が通ったら、実行結果の「Artifacts」から `shinjigen-glyph.zip`（研究版）と `shinjigen-glyph-reuse.zip`（再利用版）を個別に取得できます。手動実行時に限り、Python 3.15で生成した両版のZIPを7日間保存します。[成果物のダウンロード](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)にはGitHubへのサインインが必要です。
+[Actionsの「検査と生成」](https://github.com/metasta/shinjigen-glyph/actions/workflows/check.yml)を手動で実行すると、Python 3.15で生成した再利用版 `shinjigen-glyph-reuse.zip` だけを7日間保存します。両方のPython環境で検査が通ったら、実行結果の「Artifacts」から取得できます。[ダウンロード](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)にはGitHubへのサインインが必要です。研究版も検査しますが、成果物として保存しません。手元で `python3 shinjigen.py package` を実行すると作成できます。
 
-継続して配布する場合は、[GitHubのリリース作成手順](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)に沿って、検査したコミットのタグにZIPを添付します。公開前に、配布する内容と各資料の利用条件を確認してください。リリースの作成・公開は手動です。
+初回リリースに添付するのは再利用版だけです。GitHubがタグから[自動生成するソースアーカイブ](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases)には、公開リポジトリと同じく底本の抜粋・要約を収めた元データが含まれます。再利用版のデータだけを使う場合は `shinjigen-glyph-reuse.zip` を選んでください。
 
 ## 出典と利用について
 

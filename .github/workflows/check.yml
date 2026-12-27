@@ -43,14 +43,6 @@ jobs:
             unzip -q "build/$name.zip" -d "$RUNNER_TEMP/$name"
             (cd "$RUNNER_TEMP/$name" && sha256sum -c SHA256SUMS)
           done
-      - name: 手動実行時だけ研究版のZIPを保存
-        if: github.event_name == 'workflow_dispatch' && matrix.python == '3.15'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          path: build/shinjigen-glyph.zip
-          archive: false
-          if-no-files-found: error
-          retention-days: 7
       - name: 手動実行時だけ再利用版のZIPを保存
         if: github.event_name == 'workflow_dispatch' && matrix.python == '3.15'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
