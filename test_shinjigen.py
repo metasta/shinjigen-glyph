@@ -1469,6 +1469,30 @@ class DatabaseTest(unittest.TestCase):
             self.assertEqual(sj.find_relations(self.rows, records, mj),
                              sj.find_relations(self.rows, records, glyph))
 
+    def test_documentation(self):
+        for name in ("README.md", "SEARCH.md", "DATABASE.md", "REVIEW.md"):
+            doc = (sj.ROOT / name).read_text(encoding="utf-8")
+            for link in re.findall(r"\]\(([^)]+)\)", doc):
+                if link.startswith(("https://", "http://")):
+                    continue
+                filename, _, anchor = link.partition("#")
+                target = sj.ROOT / (filename or name)
+                self.assertTrue(target.is_file(), (name, link))
+                if anchor:
+                    headings = re.findall(r"^#+ (.+)$", target.read_text(encoding="utf-8"), re.M)
+                    slugs = [re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-") for h in headings]
+                    self.assertIn(anchor, slugs, (name, link))
+
+        # 検索の手引きの2列は、同じ関係をまとめた件数と出典ごとの行数。
+        guide = (sj.ROOT / "SEARCH.md").read_text(encoding="utf-8")
+        counts = re.findall(r"^\| \[([^]]+)\]\([^)]+\) \| (\d+) \| (\d+) \|$", guide, re.M)
+        records = sj.read_relations(self.rows)
+        self.assertCountEqual([k for k, _, _ in counts], sj.RELATIONS)
+        for kind, facts, sources in counts:
+            found = [r for r in records if r.relation == kind]
+            self.assertEqual((int(facts), int(sources)), (len({r[:6] for r in found}), len(found)), kind)
+        self.assertIn(f"| 合計 | {len({r[:6] for r in records}):,} | {len(records):,} |", guide)
+
     def test_exports(self):
         with TemporaryDirectory() as tmp:
             directory = Path(tmp)
@@ -1504,6 +1528,13 @@ class DatabaseTest(unittest.TestCase):
             with closing(sqlite3.connect(directory / "shinjigen.sqlite3")) as db:
                 self.assertEqual(db.execute("SELECT value FROM metadata WHERE key = 'notice'").fetchone(),
                                  (notice,))
+                guide = (sj.ROOT / "DATABASE.md").read_text(encoding="utf-8")
+                queries = re.findall(r"```sql\n(.*?)\n```", guide, re.S)
+                self.assertTrue(queries)
+                db.execute("PRAGMA query_only = ON")
+                for sql in queries:
+                    with self.subTest(sql=sql):
+                        self.assertIsNotNone(db.execute(sql).fetchone())
                 self.assertEqual(db.execute("PRAGMA integrity_check").fetchone(), ("ok",))
                 self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
                 data = db.execute("""
