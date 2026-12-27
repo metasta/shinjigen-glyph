@@ -1,16 +1,22 @@
 # 新字源字形表
 
+[![リリース](https://img.shields.io/github/v/release/metasta/shinjigen-glyph)](https://github.com/metasta/shinjigen-glyph/releases/latest)
+[![検査と生成](https://github.com/metasta/shinjigen-glyph/actions/workflows/check.yml/badge.svg?branch=master)](https://github.com/metasta/shinjigen-glyph/actions/workflows/check.yml)
+[![コードはMIT](https://img.shields.io/badge/code-MIT-15647E)](LICENSE-MIT)
+[![独自データはCC BY 4.0](https://img.shields.io/badge/original_data-CC_BY_4.0-366D44)](LICENSE)
+
 『角川 新字源 改訂版』（小川環樹・西田太一郎・赤塚忠編、角川書店、1997年1月20日発行の改訂版二四版）に掲げられた字形を、検字番号順にまとめた表です。親字とその異体字の関係、対応するMJ文字図形名、字形についての記述を調べられます。
 
-全10,021件のうち、親字と新字が合わせて7,272件、これらに付く旧字・本字・古字・別体・俗字・誤字が2,749件です。「誤字」も辞書での分類です。新字・旧字の区別は底本に従っており、2010年の常用漢字表改定後の扱いと異なる場合があります。
+**[再利用版をダウンロード（ZIP）](https://github.com/metasta/shinjigen-glyph/releases/latest/download/shinjigen-glyph-reuse.zip)** · [リリース一覧](https://github.com/metasta/shinjigen-glyph/releases) · [変更履歴](CHANGELOG.md) · [利用条件](#出典と利用について)
 
-字形を検索して根拠を確かめるには研究版を、備考や根拠文を含めずに集計・照合するには[再利用版](REUSE.md)をお使いください。[両版の作り方](#配布用zipを作る)と[利用条件](#出典と利用について)を以下にまとめています。
+- **字形を照合・集計する**　[再利用版](REUSE.md)のZIPを展開し、TSV 3点またはSQLiteを使います。備考・根拠文・限定文は含みません。
+- **字形を検索して根拠を読む**　研究版を手元で生成し、[ブラウザで検索](#字形を引く)できます。再利用版と照合するときは、[同じ版のリリース](https://github.com/metasta/shinjigen-glyph/releases)から「Source code (zip)」を取得してください。ソースには底本の抜粋・要約が含まれます。
 
-[版番号](VERSION) · [変更履歴](CHANGELOG.md) · [版管理と公開手順](RELEASE.md)
+[検索の手引き](SEARCH.md) · [研究版のデータ仕様](DATABASE.md) · [再利用版のデータ仕様](REUSE.md) · [両版の作り方](#配布用zipを作る)
 
 ## 字形を引く
 
-研究版の `shinjigen-glyph.zip` を手元で作成した場合は展開してください。閲覧用の `shinjigen.html` が手元にあれば、ブラウザで開くだけで検索できます。通信は不要です。リポジトリのソースから作る場合は、ルートで次のコマンドを実行し、`build/shinjigen.html` を開きます。Python 3.9以降の標準ライブラリだけを使います。
+リポジトリのルート（ソースを展開したフォルダ内の `shinjigen.py` がある場所）で次のコマンドを実行し、`build/shinjigen.html` をブラウザで開きます。Python 3.9以降の標準ライブラリだけで生成でき、原典PDFは不要です。生成後はHTMLだけでオフライン検索ができます。
 
 ```sh
 python3 shinjigen.py build
@@ -31,6 +37,8 @@ python3 shinjigen.py build
 [検索の手引き](SEARCH.md)には、検索対象の使い分けと27種類の関係の一覧があります。[データ仕様とSQLの例](DATABASE.md)では検字番号を使って複数の表を結ぶ方法を説明します。
 
 ## 採録範囲
+
+全10,021件のうち、親字と新字が合わせて7,272件、これらに付く旧字・本字・古字・別体・俗字・誤字が2,749件です。「誤字」も辞書での分類です。新字・旧字の区別は底本に従っており、2010年の常用漢字表改定後の扱いと異なる場合があります。
 
 本文1〜1,176ページの全見出しを収めました。備考には字形に関する底本の抜粋・要約が2,234行、入力者註が426行あり、両方を含む行もあります。字形や表記を調べるために熟語や語義の説明を含めた箇所があります。抜粋と要約には個別の区別がないため、原文を引用するときは底本で確認してください。
 
@@ -125,13 +133,7 @@ python3 shinjigen.py unlisted --category 象形図 'ちり取り 両手'
 
 展開後にファイルの破損を調べるには、展開先で `shasum -a 256 -c SHA256SUMS`（macOS）または `sha256sum -c SHA256SUMS`（Linux）を実行します。
 
-### GitHubでの検査と配布
-
-[検査と生成](.github/workflows/check.yml)は、`master` へのpushとプルリクエストで動きます。Python 3.9と3.15でデータを検査し、テスト、生成、ZIPの展開と照合を行います。原典の目視確認と[MJ文字情報一覧表との再照合](REVIEW.md#再検査と今後の校訂)はローカルで行います。
-
-[Actionsの「検査と生成」](https://github.com/metasta/shinjigen-glyph/actions/workflows/check.yml)を手動で実行すると、Python 3.15で生成した再利用版 `shinjigen-glyph-reuse.zip` だけを7日間保存します。両方のPython環境で検査が通ったら、実行結果の「Artifacts」から取得できます。[ダウンロード](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)にはGitHubへのサインインが必要です。研究版も検査しますが、成果物として保存しません。手元で `python3 shinjigen.py package` を実行すると作成できます。
-
-初回リリースに添付するのは再利用版だけです。GitHubがタグから[自動生成するソースアーカイブ](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases)には、公開リポジトリと同じく底本の抜粋・要約を収めた元データが含まれます。再利用版のデータだけを使う場合は `shinjigen-glyph-reuse.zip` を選んでください。
+[GitHubでの検査と配布](RELEASE.md#githubでの検査と配布) · [版番号](VERSION) · [版管理と公開手順](RELEASE.md)
 
 ## 出典と利用について
 

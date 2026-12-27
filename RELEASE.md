@@ -20,6 +20,12 @@
 
 [GitHubがタグから自動生成するソースアーカイブ](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases)には、公開リポジトリの元データ、文書、テストも含まれます。そこには底本の抜粋・要約が残ります。公開前には添付ファイルとソースの両方について[点検結果](REVIEW.md#初回配布に向けた備考の点検)と[第三者の資料の扱い](LICENSE)を確認します。
 
+## GitHubでの検査と配布
+
+[検査と生成](.github/workflows/check.yml)は、`master` へのpushとプルリクエストで動きます。Python 3.9と3.15でデータを検査し、テスト、生成、ZIPの展開と照合を行います。原典の目視確認と[MJ文字情報一覧表との再照合](REVIEW.md#再検査と今後の校訂)はローカルで行います。
+
+[Actionsの「検査と生成」](https://github.com/metasta/shinjigen-glyph/actions/workflows/check.yml)を手動で実行すると、Python 3.15で生成した再利用版 `shinjigen-glyph-reuse.zip` だけを7日間保存します。両方のPython環境で検査が通ったら、実行結果の「Artifacts」から取得できます。[ダウンロード](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)にはGitHubへのサインインが必要です。研究版も検査しますが、成果物として保存しません。手元で `python3 shinjigen.py package` を実行すると作成できます。
+
 ## 公開前の確認
 
 1. [変更履歴](CHANGELOG.md)と `VERSION` をそろえます。正式版にする際は候補の接尾辞を外し、履歴に正式版の確定日と候補からの変更を記録します。
