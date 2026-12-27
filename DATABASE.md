@@ -10,7 +10,15 @@
 
 出力TSVはUTF-8、タブ区切り、先頭行は列名です。二重引用符の処理にはPythonの `csv.reader(f, delimiter="\t")` などを使えます。検字番号、UCS、MJ文字図形名は文字列として読み込みます。SQLiteの `position`、`page`、`citations`、`first_page` は整数です。
 
-出典と利用条件はSQLiteにも記録しています。
+SQLiteの `metadata` 表には、版番号（`version`）、両版の元データの照合値（`data_sha256`）、出典と利用条件（`notice`）があります。
+
+`data_sha256` は、研究版の3表をもとに次の手順で計算します。
+
+1. 見出し、関係、見出しのない字形の索引の順に、各表の全行を配列にまとめます。研究版TSVと同じ行順・列順で、列名を除き、整数値は数値のままにします。
+2. 三つの配列を一つの配列に入れ、Pythonの `json.dumps(..., ensure_ascii=False, separators=(",", ":"))` で出力します。
+3. 出力を末尾に改行を加えずにUTF-8に変換し、そのバイト列のSHA-256を求めます。
+
+出典と利用条件は次のSQLで確認できます。
 
 ```sql
 SELECT value FROM metadata WHERE key = 'notice';

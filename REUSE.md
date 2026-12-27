@@ -4,6 +4,10 @@
 
 [ライセンスの適用範囲](LICENSE)と[出典・表示例](NOTICE.txt)は再利用版にも適用されます。独自の調査データのうち、metasta が権利を持つ部分には [CC BY 4.0](LICENSE-CC-BY-4.0) を適用します。底本や照合資料について第三者が持つ権利は許諾の対象外です。
 
+## 研究版と対応を確かめる
+
+ZIP内の `VERSION` に版番号があります。両版のSQLiteで `SELECT key, value FROM metadata WHERE key IN ('version', 'data_sha256');` を実行し、両方の値が一致することを確かめてから `citation_id` を使います。`data_sha256` は限定文を含む元のデータから計算するため、再利用版だけでは再計算できません。展開したファイルの破損は同梱の `SHA256SUMS` で検査できます。
+
 ## ファイルを選ぶ
 
 `shinjigen-reuse.sqlite3` の次の3表を、同じ列順でTSVにも収めています。TSVはUTF-8のタブ区切りで、先頭行は列名です。未記載の値はTSVでは空欄、SQLiteでは `NULL` です。SQLiteの `metadata` 表には `key = 'notice'` で出典と利用条件を記録しています。

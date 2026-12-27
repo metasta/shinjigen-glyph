@@ -1496,6 +1496,31 @@ class DatabaseTest(unittest.TestCase):
             self.assertEqual((int(facts), int(sources)), (len({r[:6] for r in found}), len(found)), kind)
         self.assertIn(f"| 合計 | {len({r[:6] for r in records}):,} | {len(records):,} |", guide)
 
+    def test_distribution_version(self):
+        self.assertRegex(sj.VERSION, r"^(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}(?:-rc\.[1-9][0-9]*)?$")
+        with TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            versions = []
+            for reuse in (False, True):
+                with ZipFile(sj.package(self.rows, directory, reuse=reuse)) as bundle:
+                    self.assertEqual(bundle.read("VERSION").decode("ascii"), sj.VERSION + "\n")
+                    db = bundle.extract("shinjigen-reuse.sqlite3" if reuse else "shinjigen.sqlite3", directory)
+                    with closing(sqlite3.connect(db)) as con:
+                        values = dict(con.execute("SELECT key, value FROM metadata"))
+                    self.assertEqual(values["version"], sj.VERSION)
+                    self.assertRegex(values["data_sha256"], r"^[0-9a-f]{64}$")
+                    versions.append(values["data_sha256"])
+                    if not reuse:
+                        html = bundle.read("shinjigen.html").decode("utf-8")
+                        self.assertIn(sj.VERSION, html)
+                        self.assertIn(values["data_sha256"], html)
+            self.assertEqual(versions[0], versions[1])
+            records = sj.read_relations(self.rows)
+            index = sj.unlisted_index(records)
+            # 限定の文言だけが変わっても、同じ版の出典とみなさない。
+            changed = [records[0]._replace(qualifier="異説"), *records[1:]]
+            self.assertNotEqual(sj.data_metadata(self.rows, changed, index)["data_sha256"], versions[0])
+
     def test_package(self):
         with TemporaryDirectory() as tmp:
             directory = Path(tmp)
@@ -1511,7 +1536,7 @@ class DatabaseTest(unittest.TestCase):
                 self.assertCountEqual(bundle.namelist(), [
                     "shinjigen.html", "shinjigen.sqlite3", "shinjigen.tsv", "shinjigen.relations.tsv",
                     "shinjigen.unlisted.tsv", "DATABASE.md", "NOTICE.txt", "LICENSE",
-                    "LICENSE-MIT", "LICENSE-CC-BY-4.0", "SHA256SUMS"])
+                    "LICENSE-MIT", "LICENSE-CC-BY-4.0", "VERSION", "SHA256SUMS"])
                 sums = bundle.read("SHA256SUMS").decode("ascii").splitlines()
                 self.assertEqual(sums, [f"{sha256(bundle.read(name)).hexdigest()}  {name}"
                                         for name in bundle.namelist() if name != "SHA256SUMS"])
@@ -1540,7 +1565,7 @@ class DatabaseTest(unittest.TestCase):
                 self.assertCountEqual(bundle.namelist(), [
                     "reuse.entries.tsv", "reuse.relations.tsv", "reuse.unlisted.tsv",
                     "shinjigen-reuse.sqlite3", "REUSE.md", "NOTICE.txt", "LICENSE",
-                    "LICENSE-MIT", "LICENSE-CC-BY-4.0", "SHA256SUMS"])
+                    "LICENSE-MIT", "LICENSE-CC-BY-4.0", "VERSION", "SHA256SUMS"])
                 self.assertEqual(bundle.read("SHA256SUMS").decode("ascii").splitlines(),
                                  [f"{sha256(bundle.read(n)).hexdigest()}  {n}"
                                   for n in bundle.namelist() if n != "SHA256SUMS"])

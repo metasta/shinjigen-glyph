@@ -117,7 +117,9 @@ python3 shinjigen.py unlisted --category 象形図 'ちり取り 両手'
 
 研究版には上記の5ファイルと [DATABASE.md](DATABASE.md) を収めます。再利用版には備考・根拠文・限定文を除いたTSV 3点とSQLite、[REUSE.md](REUSE.md) を収めます。限定の有無と研究版の参照先を残しているので、語義や時代などの条件は同じコミットから作った研究版で確認できます。
 
-どちらにも `NOTICE.txt`、`LICENSE`、`LICENSE-MIT`、`LICENSE-CC-BY-4.0`、照合用の `SHA256SUMS` が入ります。ZIPの内容は毎回元データから生成します。`build` コマンドで更新できるのは研究版の5ファイルです。再利用版の各ファイルはZIPを展開して取り出してください。
+どちらにも版番号を記した `VERSION`、`NOTICE.txt`、`LICENSE`、`LICENSE-MIT`、`LICENSE-CC-BY-4.0`、照合用の `SHA256SUMS` が入ります。ZIPの内容は毎回元データから生成します。`build` コマンドで更新できるのは研究版の5ファイルです。再利用版の各ファイルはZIPを展開して取り出してください。
+
+リポジトリに記録した版番号は `python3 shinjigen.py --version` で確認できます。両版の対応を確かめるときは、SQLiteの `metadata` 表の `version` と `data_sha256` を比較します。同じ版番号でも編集中にデータが変わると後者は変わります。
 
 展開後にファイルの破損を調べるには、展開先で `shasum -a 256 -c SHA256SUMS`（macOS）または `sha256sum -c SHA256SUMS`（Linux）を実行します。
 

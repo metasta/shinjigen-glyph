@@ -17,6 +17,7 @@ from typing import NamedTuple
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parent
+VERSION = (ROOT / "VERSION").read_text(encoding="ascii").strip()
 HEADS = {"親字", "新字"}
 KINDS = HEADS | {"旧字", "本字", "古字", "別体", "俗字", "誤字"}
 LAST = 9920
@@ -1332,11 +1333,21 @@ def find_unlisted(index, key="", category=None):
     return result
 
 
+def data_metadata(rows, relations, unlisted):
+    # 同じ版番号で作業中のデータも区別する。GitやSQLiteのバージョンに依存しない。
+    data = json.dumps([rows, relations, unlisted], ensure_ascii=False, separators=(",", ":"))
+    return {
+        "version": VERSION,
+        "data_sha256": sha256(data.encode("utf-8")).hexdigest(),
+        "notice": (ROOT / "NOTICE.txt").read_text(encoding="utf-8").strip(),
+    }
+
+
 def build(rows, directory, relations=None):
     if relations is None:
         relations = read_relations(rows)
     unlisted = unlisted_index(relations)
-    notice = (ROOT / "NOTICE.txt").read_text(encoding="utf-8").strip()
+    metadata = data_metadata(rows, relations, unlisted)
     components = {r.qualifier: added_components(r.qualifier)
                   for r in relations if r.relation == "加える"}
     directory.mkdir(exist_ok=True)
@@ -1416,7 +1427,7 @@ def build(rows, directory, relations=None):
                     FROM entries WHERE note <> '';
             """)
             with con:
-                con.execute("INSERT INTO metadata VALUES ('notice', ?)", (notice,))
+                con.executemany("INSERT INTO metadata VALUES (?, ?)", metadata.items())
                 con.executemany("INSERT INTO entries VALUES (?,?,?,?,?,?,?,?,?)", (
                     (i, r.number, None if r.mj == "--------" else r.mj,
                      None if r.ucs == "-" else r.ucs, None if r.glyph == "-" else r.glyph,
@@ -1437,7 +1448,8 @@ def build(rows, directory, relations=None):
         html = Path(temp) / "shinjigen.html"
         template = (ROOT / "util" / "viewer.html.in").read_text(encoding="utf-8")
         mit = (ROOT / "LICENSE-MIT").read_text(encoding="utf-8").strip()
-        template = template.replace("<!--NOTICE-->", escape(notice + "\n\n" + mit))
+        version = f"新字源字形表 {VERSION}　研究版\nデータのSHA-256　{metadata['data_sha256']}"
+        template = template.replace("<!--NOTICE-->", escape("\n\n".join((version, metadata["notice"], mit))))
         for marker, records in (("/*ENTRIES*/[]", rows), ("/*RELATIONS*/[]", relations),
                                 ("/*COMPONENTS*/{}", components), ("/*UNLISTED*/[]", unlisted),
                                 ("/*FORMER*/{}", FORMER_DESCRIPTIONS)):
@@ -1453,7 +1465,7 @@ EXPORTS = ("shinjigen.html", "shinjigen.tsv", "shinjigen.relations.tsv",
            "shinjigen.unlisted.tsv", "shinjigen.sqlite3")
 
 
-NOTICES = ("NOTICE.txt", "LICENSE", "LICENSE-MIT", "LICENSE-CC-BY-4.0")
+NOTICES = ("VERSION", "NOTICE.txt", "LICENSE", "LICENSE-MIT", "LICENSE-CC-BY-4.0")
 
 
 REUSE_EXPORTS = ("reuse.entries.tsv", "reuse.relations.tsv", "reuse.unlisted.tsv",
@@ -1502,8 +1514,8 @@ def build_reuse(rows, directory, relations):
             );
         """)
         with con:
-            notice = (ROOT / "NOTICE.txt").read_text(encoding="utf-8").strip()
-            con.execute("INSERT INTO metadata VALUES ('notice', ?)", (notice,))
+            metadata = data_metadata(rows, relations, unlisted)
+            con.executemany("INSERT INTO metadata VALUES (?, ?)", metadata.items())
             con.executemany("INSERT INTO entries VALUES (?,?,?,?,?,?,?,?)", (
                 (i, r.number, None if r.mj == "--------" else r.mj,
                  None if r.ucs == "-" else r.ucs, None if r.glyph == "-" else r.glyph,
@@ -1549,6 +1561,7 @@ def package(rows, directory, relations=None, *, reuse=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--version", action="version", version=f"新字源字形表 {VERSION}")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("check", help="全行を検査")
     commands.add_parser("build", help="build/ に HTML、TSV と SQLite を生成")
