@@ -1,0 +1,51 @@
+name: 検査と生成
+
+"on":
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        python: ['3.9', '3.15']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: 原典や生成物が追跡されていないことを確認
+        run: |
+          if git ls-files -- source/ build/ '*.[pP][dD][fF]' | grep -q .; then
+            echo "::error::source/、build/ またはPDFがGitの管理対象に含まれています"
+            exit 1
+          fi
+      - name: データと検索例を検査
+        run: |
+          python shinjigen.py check
+          python -m unittest -v
+      - name: 閲覧用HTMLとデータを生成
+        run: python shinjigen.py build
+      - name: 配布用ZIPを作成して展開後の内容を照合
+        run: |
+          python shinjigen.py package
+          unzip -q build/shinjigen-glyph.zip -d "$RUNNER_TEMP/shinjigen"
+          cd "$RUNNER_TEMP/shinjigen"
+          sha256sum -c SHA256SUMS
+      - name: 手動実行時だけZIPを保存
+        if: github.event_name == 'workflow_dispatch' && matrix.python == '3.15'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: build/shinjigen-glyph.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
