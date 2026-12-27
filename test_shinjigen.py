@@ -5,6 +5,7 @@ import sqlite3
 import unittest
 from collections import Counter, defaultdict
 from contextlib import closing
+from html import escape
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -1473,6 +1474,9 @@ class DatabaseTest(unittest.TestCase):
             directory = Path(tmp)
             sj.build(self.rows, directory)
             html = (directory / "shinjigen.html").read_text(encoding="utf-8")
+            notice = (sj.ROOT / "NOTICE.txt").read_text(encoding="utf-8").strip()
+            self.assertIn("IPAの著作物", notice)
+            self.assertIn(escape(notice), html)
             data = html.split("const data = ", 1)[1].split(";\n", 1)[0]
             self.assertEqual(json.loads(data), [list(r) for r in self.rows])
             with (directory / "shinjigen.tsv").open(encoding="utf-8", newline="") as f:
@@ -1498,6 +1502,8 @@ class DatabaseTest(unittest.TestCase):
                 self.assertEqual(next(reader), list(sj.Relation._fields))
                 self.assertEqual(list(reader), [list(map(str, r)) for r in records])
             with closing(sqlite3.connect(directory / "shinjigen.sqlite3")) as db:
+                self.assertEqual(db.execute("SELECT value FROM metadata WHERE key = 'notice'").fetchone(),
+                                 (notice,))
                 self.assertEqual(db.execute("PRAGMA integrity_check").fetchone(), ("ok",))
                 self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
                 data = db.execute("""

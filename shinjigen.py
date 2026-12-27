@@ -8,6 +8,7 @@ import sqlite3
 import sys
 import unicodedata
 from contextlib import closing
+from html import escape
 from itertools import groupby
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -1333,6 +1334,7 @@ def build(rows, directory, relations=None):
     if relations is None:
         relations = read_relations(rows)
     unlisted = unlisted_index(relations)
+    notice = (ROOT / "NOTICE.txt").read_text(encoding="utf-8").strip()
     components = {r.qualifier: added_components(r.qualifier)
                   for r in relations if r.relation == "加える"}
     directory.mkdir(exist_ok=True)
@@ -1350,6 +1352,7 @@ def build(rows, directory, relations=None):
         with closing(sqlite3.connect(db)) as con:
             con.executescript("""
                 PRAGMA foreign_keys = ON;
+                CREATE TABLE metadata (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
                 CREATE TABLE entries (
                     position INTEGER PRIMARY KEY,
                     number TEXT NOT NULL UNIQUE,
@@ -1411,6 +1414,7 @@ def build(rows, directory, relations=None):
                     FROM entries WHERE note <> '';
             """)
             with con:
+                con.execute("INSERT INTO metadata VALUES ('notice', ?)", (notice,))
                 con.executemany("INSERT INTO entries VALUES (?,?,?,?,?,?,?,?,?)", (
                     (i, r.number, None if r.mj == "--------" else r.mj,
                      None if r.ucs == "-" else r.ucs, None if r.glyph == "-" else r.glyph,
@@ -1430,6 +1434,7 @@ def build(rows, directory, relations=None):
                 ))
         html = Path(temp) / "shinjigen.html"
         template = (ROOT / "util" / "viewer.html.in").read_text(encoding="utf-8")
+        template = template.replace("<!--NOTICE-->", escape(notice))
         for marker, records in (("/*ENTRIES*/[]", rows), ("/*RELATIONS*/[]", relations),
                                 ("/*COMPONENTS*/{}", components), ("/*UNLISTED*/[]", unlisted),
                                 ("/*FORMER*/{}", FORMER_DESCRIPTIONS)):
