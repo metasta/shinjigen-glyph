@@ -286,7 +286,7 @@ class DatabaseTest(unittest.TestCase):
         records = sj.read_relations(self.rows)
         self.assertEqual(len(records), len(set(records)))
         self.assertEqual(len(records), 1668)
-        self.assertEqual(len({r[:6] for r in records}), 1564)
+        self.assertEqual(len({r[:6] for r in records}), 1563)
         self.assertEqual({r.relation for r in records}, sj.RELATIONS)
         for r in records:
             self.assertIn(r.evidence, sj.split_note(self.index[r.source_number].note)[0])
@@ -1414,6 +1414,28 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual(search(index, "※(⿰豆寸)"), search(index, "u+2d530"))
         self.assertEqual(search(index, "mj014838")[0].glyph, "歰")
 
+    def test_corrected_components(self):
+        records = sj.read_relations(self.rows)
+        index = sj.unlisted_index(records)
+        wei, = sj.find_unlisted(index, "微 山")
+        self.assertIn("山とその下の一", wei.glyph)
+        self.assertEqual(sj.find_unlisted(index, "山一"), [wei])
+        self.assertEqual(wei.citations, 3)
+        hits = sj.find_relations(self.rows, records, wei.glyph)
+        self.assertEqual([(r.source_number, r.object) for r in hits],
+                         [("2383", "2377"), ("6165", "2376"), ("9836", "2376")])
+        self.assertEqual(len({r[:6] for r in hits}), 2)
+        nang, du = sj.find_unlisted(index, "十 口 冖")
+        self.assertNotIn("石", nang.glyph)
+        self.assertIn("石", du.glyph)
+        for row, numbers in [(nang, ["1297", "3512"]), (du, ["7306"])]:
+            hits = sj.find_relations(self.rows, records, row.glyph)
+            self.assertEqual([r.source_number for r in hits], numbers)
+        for old, new in sj.FORMER_DESCRIPTIONS.items():
+            self.assertEqual(sj.find_unlisted(index, old), sj.find_unlisted(index, new))
+            self.assertEqual(sj.find_relations(self.rows, records, old),
+                             sj.find_relations(self.rows, records, new))
+
     def test_bad_description(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "descriptions.tsv"
@@ -1429,7 +1451,7 @@ class DatabaseTest(unittest.TestCase):
         records = sj.read_relations(self.rows)
         index = sj.unlisted_index(records)
         by_glyph = {r.glyph: r for r in index}
-        self.assertEqual(len(index), 484)
+        self.assertEqual(len(index), 481)
         counts = Counter(g for r in records for n, g in ((r.subject, r.subject_glyph),
                          (r.object, r.object_glyph)) if n == "-")
         self.assertEqual({g: r.citations for g, r in by_glyph.items()}, counts)

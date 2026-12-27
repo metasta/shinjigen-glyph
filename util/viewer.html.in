@@ -132,6 +132,7 @@ const data = /*ENTRIES*/[];
 const relations = /*RELATIONS*/[];
 const components = /*COMPONENTS*/{};
 const unlisted = /*UNLISTED*/[];
+const formerDescriptions = new Map(Object.entries(/*FORMER*/{}));
 const structures = new Map(unlisted.filter(row=>row[3]).map(row=>[row[0],row[3]]));
 const $ = id => document.getElementById(id);
 const fields = {
@@ -317,6 +318,7 @@ function matchesEndpoint(n,glyph,sources,q){
   return /^MJ[0-9]{6}$/.test(code) && sources.some(s=>unlistedMJ(glyph,s.evidence)===code);
 }
 function relationHits(q,type){
+  q=formerDescriptions.get(q) || q;
   if(q.startsWith("+")){
     if(type && type!=="加える") return [];
     const key=q.slice(1);
@@ -567,7 +569,7 @@ function renderRelations(q,out){
 }
 function renderUnlisted(q,out){
   const filter=$("category").value;
-  const terms=q.split(/\s+/);
+  const terms=(formerDescriptions.get(q) || q).split(/\s+/);
   const hits=unlisted.filter(([glyph,ucs,mj,d,,,category,description])=>{
     if(filter && (filter==="all" ? !category : category!==filter)) return false;
     const fields=[glyph,category,description];

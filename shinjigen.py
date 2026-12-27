@@ -1205,10 +1205,22 @@ def added_components(qualifier):
     return (part, *parts.get(part, ()))
 
 
+# 校訂前の字形説明を含む検索リンクも、訂正後の字形に案内する。
+FORMER_DESCRIPTIONS = {
+    "［微の中央の山より下を除いた形］": "［微の中央に山とその下の一だけを残した形］",
+    "［微の中央の山のすぐ下に横画がない形］": "［微の中央に山とその下の一だけを残した形］",
+    "［微の中央の山の下を省いた形］": "［微の中央に山とその下の一だけを残した形］",
+    "［囊の上部］": "［囊の上部。上から十、口、冖を重ねた形］",
+    "［「囊」の上部。十の下に口、さらにその下に冖を置いた形］": "［囊の上部。上から十、口、冖を重ねた形］",
+    "［蠹の上部］": "［蠹の上部。上から十、口、冖、石を重ねた形］",
+}
+
+
 def find_relations(rows, relations, key=None, relation=None):
     # 親字の組には広げず、指定した字形に直接関わる出典だけを返す。
     if key is None:
         return [r for r in relations if relation is None or r.relation == relation]
+    key = FORMER_DESCRIPTIONS.get(key, key)
     if key.startswith("+"):
         return [r for r in relations if relation in (None, "加える") and r.relation == "加える"
                 and key[1:] in added_components(r.qualifier)]
@@ -1259,6 +1271,8 @@ def read_descriptions(path=ROOT / "descriptions.tsv"):
 def check_descriptions(relations, descriptions):
     glyphs = {g for r in relations for g in (r.subject_glyph, r.object_glyph)
               if g.startswith(("［", "※("))}
+    if glyphs.intersection(FORMER_DESCRIPTIONS) or not glyphs.issuperset(FORMER_DESCRIPTIONS.values()):
+        raise ValueError("旧表記と現行の字形説明の対応を確認してください")
     if glyphs != descriptions.keys():
         missing = sorted(glyphs - descriptions.keys())
         extra = sorted(descriptions.keys() - glyphs)
@@ -1298,7 +1312,7 @@ def unlisted_index(relations):
 
 
 def find_unlisted(index, key="", category=None):
-    terms = key.split()
+    terms = FORMER_DESCRIPTIONS.get(key.strip(), key).split()
     result = []
     for row in index:
         if category == "字形説明のみ":
@@ -1417,7 +1431,8 @@ def build(rows, directory, relations=None):
         html = Path(temp) / "shinjigen.html"
         template = (ROOT / "util" / "viewer.html.in").read_text(encoding="utf-8")
         for marker, records in (("/*ENTRIES*/[]", rows), ("/*RELATIONS*/[]", relations),
-                                ("/*COMPONENTS*/{}", components), ("/*UNLISTED*/[]", unlisted)):
+                                ("/*COMPONENTS*/{}", components), ("/*UNLISTED*/[]", unlisted),
+                                ("/*FORMER*/{}", FORMER_DESCRIPTIONS)):
             data = json.dumps(records, ensure_ascii=False).replace("<", r"\u003c")
             template = template.replace(marker, data)
         html.write_text(template, encoding="utf-8")
