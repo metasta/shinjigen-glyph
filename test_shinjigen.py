@@ -1473,7 +1473,8 @@ class DatabaseTest(unittest.TestCase):
                              sj.find_relations(self.rows, records, glyph))
 
     def test_documentation(self):
-        for name in ("README.md", "SEARCH.md", "DATABASE.md", "REVIEW.md", "REUSE.md"):
+        for name in ("README.md", "SEARCH.md", "DATABASE.md", "REVIEW.md", "REUSE.md",
+                     "CHANGELOG.md", "RELEASE.md"):
             doc = (sj.ROOT / name).read_text(encoding="utf-8")
             for link in re.findall(r"\]\(([^)]+)\)", doc):
                 if link.startswith(("https://", "http://")):
@@ -1497,6 +1498,8 @@ class DatabaseTest(unittest.TestCase):
         self.assertIn(f"| 合計 | {len({r[:6] for r in records}):,} | {len(records):,} |", guide)
 
     def test_distribution_version(self):
+        history = (sj.ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertEqual(re.search(r"^## ([0-9a-z.-]+)", history, re.M).group(1), sj.VERSION)
         self.assertRegex(sj.VERSION, r"^(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}(?:-rc\.[1-9][0-9]*)?$")
         with TemporaryDirectory() as tmp:
             directory = Path(tmp)
