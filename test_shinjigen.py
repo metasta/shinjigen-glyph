@@ -1481,7 +1481,7 @@ class DatabaseTest(unittest.TestCase):
 
     def test_documentation(self):
         for name in ("README.md", "README.en.md", "SEARCH.md", "DATABASE.md", "REVIEW.md", "REUSE.md",
-                     "CHANGELOG.md", "RELEASE.md", "CONTRIBUTING.md"):
+                     "CHANGELOG.md", "RELEASE.md", "CONTRIBUTING.md", "UPDATE.md"):
             doc = (sj.ROOT / name).read_text(encoding="utf-8")
             for link in re.findall(r"\]\(([^)]+)\)", doc):
                 if link.startswith(("https://", "http://")):
