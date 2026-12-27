@@ -1381,6 +1381,34 @@ class DatabaseTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 sj.parse(text, {1: 1})
 
+    def test_descriptions(self):
+        records = sj.read_relations(self.rows)
+        labels = sj.read_descriptions()
+        sj.check_descriptions(records, labels)
+        self.assertEqual(set(c for c, _ in labels.values()), sj.DESCRIPTION_CATEGORIES)
+        self.assertIn("小篆とみられる", labels["［塞の土を除いた部分］"][1])
+        self.assertEqual(labels["※(⿱帚又)"], ("部品の配置", "帚の下に又を置いた形"))
+        index = sj.unlisted_index(records)
+        self.assertEqual({r.glyph: (r.category, r.description) for r in index if r.ucs == "-"}, labels)
+        self.assertFalse(any(r.category or r.description for r in index if r.ucs != "-"))
+        dustpans = [r for r in index if "ちり取り" in r.description]
+        self.assertEqual([r.first_page for r in dustpans], [514, 765])
+        self.assertEqual(len({r.glyph for r in dustpans}), 2)
+        for altered in ({}, dict(labels, 乾=("線の形", "横画一本"))):
+            with self.assertRaisesRegex(ValueError, "関係との不一致"):
+                sj.check_descriptions(records, altered)
+
+    def test_bad_description(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "descriptions.tsv"
+            header = "glyph\tcategory\tdescription\n"
+            line = "［横長の日］\t細部の違い\t横長の日\n"
+            for text in (line, header + line * 2, header + line.replace("細部の違い", "不明"),
+                         header + line.replace("横長の日\n", "\n"), header + "一\t線の形\n"):
+                path.write_text(text, encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "descriptions.tsv"):
+                    sj.read_descriptions(path)
+
     def test_unlisted_index(self):
         records = sj.read_relations(self.rows)
         index = sj.unlisted_index(records)
@@ -1389,7 +1417,7 @@ class DatabaseTest(unittest.TestCase):
         counts = Counter(g for r in records for n, g in ((r.subject, r.subject_glyph),
                          (r.object, r.object_glyph)) if n == "-")
         self.assertEqual({g: r.citations for g, r in by_glyph.items()}, counts)
-        self.assertEqual(by_glyph["𫠥"], ("𫠥", "U+2B825", "MJ056870", "⿺𠃊丙", 1, 1066))
+        self.assertEqual(by_glyph["𫠥"], ("𫠥", "U+2B825", "MJ056870", "⿺𠃊丙", 1, 1066, "", ""))
         self.assertEqual(by_glyph["牚󠄁"].mj, "MJ016805")
         self.assertEqual(by_glyph["㞷［上部は止の形］"].mj, "-")
         self.assertEqual(by_glyph["㞷"].mj, "MJ000836")
@@ -1446,7 +1474,8 @@ class DatabaseTest(unittest.TestCase):
                 self.assertEqual(db.execute("SELECT * FROM relations ORDER BY rowid").fetchall(), stored)
                 self.assertCountEqual(db.execute("""
                     SELECT glyph, coalesce(ucs,'-'), coalesce(mj,'-'), coalesce(structure,''),
-                           citations, first_page FROM unlisted
+                           citations, first_page, coalesce(category,''), coalesce(description,'')
+                    FROM unlisted
                 """), index)
                 self.assertEqual(db.execute("""
                     SELECT count(*) FROM unlisted JOIN relation_lookup USING(glyph)

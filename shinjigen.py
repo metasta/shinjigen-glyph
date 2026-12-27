@@ -1234,6 +1234,37 @@ def write_tsv(rows, stream, columns=Entry._fields):
     writer.writerows(rows)
 
 
+DESCRIPTION_CATEGORIES = {"古い字形", "象形図", "字の一部", "細部の違い", "部品の配置", "線の形"}
+
+
+def read_descriptions(path=ROOT / "descriptions.tsv"):
+    result = {}
+    with path.open(encoding="utf-8") as f:
+        if f.readline().rstrip("\n") != "glyph\tcategory\tdescription":
+            raise ValueError(f"{path.name}: 見出しが不正")
+        for line, text in enumerate(f, 2):
+            at = f"{path.name}:{line}"
+            fields = text.rstrip("\n").split("\t")
+            if len(fields) != 3 or not all(v and v == v.strip() for v in fields):
+                raise ValueError(f"{at}: 字形・分類・説明の3列が必要")
+            glyph, category, description = fields
+            if category not in DESCRIPTION_CATEGORIES:
+                raise ValueError(f"{at}: 未定義の分類 {category}")
+            if glyph in result:
+                raise ValueError(f"{at}: 字形説明が重複 {glyph}")
+            result[glyph] = (category, description)
+    return result
+
+
+def check_descriptions(relations, descriptions):
+    glyphs = {g for r in relations for g in (r.subject_glyph, r.object_glyph)
+              if g.startswith(("［", "※("))}
+    if glyphs != descriptions.keys():
+        missing = sorted(glyphs - descriptions.keys())
+        extra = sorted(descriptions.keys() - glyphs)
+        raise ValueError(f"descriptions.tsv: 関係との不一致（不足 {missing}、余分 {extra}）")
+
+
 class Unlisted(NamedTuple):
     glyph: str
     ucs: str
@@ -1241,9 +1272,13 @@ class Unlisted(NamedTuple):
     structure: str
     citations: int
     first_page: int
+    category: str
+    description: str
 
 
 def unlisted_index(relations):
+    labels = read_descriptions()
+    check_descriptions(relations, labels)
     # 同じ形を別の関係でも使う。出典によって番号や説明が違えば一括して示さない。
     groups = {}
     for r in relations:
@@ -1257,7 +1292,8 @@ def unlisted_index(relations):
         descriptions = {structure(glyph, r.evidence) for r in sources}
         result.append(Unlisted(glyph, ucs, names.pop() if len(names) == 1 else "-",
                                descriptions.pop() if len(descriptions) == 1 else "",
-                               len(sources), min(r.page for r in sources)))
+                               len(sources), min(r.page for r in sources),
+                               *labels.get(glyph, ("", ""))))
     return sorted(result, key=lambda row: row.first_page)
 
 
@@ -1313,7 +1349,8 @@ def build(rows, directory, relations=None):
                            object_glyph AS glyph, subject_glyph AS other_glyph FROM relations;
                 CREATE TABLE unlisted (
                     glyph TEXT PRIMARY KEY NOT NULL, ucs TEXT, mj TEXT, structure TEXT,
-                    citations INTEGER NOT NULL, first_page INTEGER NOT NULL
+                    citations INTEGER NOT NULL, first_page INTEGER NOT NULL,
+                    category TEXT, description TEXT
                 );
                 CREATE TABLE component_keys (
                     component TEXT NOT NULL, qualifier TEXT NOT NULL,
@@ -1351,9 +1388,10 @@ def build(rows, directory, relations=None):
                     r._replace(subject=None if r.subject == "-" else r.subject,
                                object=None if r.object == "-" else r.object) for r in relations
                 ))
-                con.executemany("INSERT INTO unlisted VALUES (?,?,?,?,?,?)", (
+                con.executemany("INSERT INTO unlisted VALUES (?,?,?,?,?,?,?,?)", (
                     (r.glyph, None if r.ucs == "-" else r.ucs, None if r.mj == "-" else r.mj,
-                     r.structure or None, r.citations, r.first_page) for r in unlisted
+                     r.structure or None, r.citations, r.first_page,
+                     r.category or None, r.description or None) for r in unlisted
                 ))
                 con.executemany("INSERT INTO component_keys VALUES (?,?)", (
                     (key, qualifier) for qualifier, keys in components.items() for key in keys
@@ -1407,6 +1445,8 @@ def main():
             hits = find_relations(rows, relations, args.key, args.type)
             write_tsv(hits, sys.stdout, Relation._fields)
             return 0 if hits else 1
+        if args.command == "check":
+            check_descriptions(relations, read_descriptions())
         if args.command == "build":
             build(rows, ROOT / "build", relations)
             print("build/ に閲覧用HTML、TSV、SQLiteを生成しました")
