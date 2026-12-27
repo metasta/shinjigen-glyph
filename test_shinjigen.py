@@ -1509,12 +1509,13 @@ class DatabaseTest(unittest.TestCase):
                 self.assertIsNone(bundle.testzip())
                 self.assertCountEqual(bundle.namelist(), [
                     "shinjigen.html", "shinjigen.sqlite3", "shinjigen.tsv", "shinjigen.relations.tsv",
-                    "shinjigen.unlisted.tsv", "DATABASE.md", "NOTICE.txt", "SHA256SUMS"])
+                    "shinjigen.unlisted.tsv", "DATABASE.md", "NOTICE.txt", "LICENSE",
+                    "LICENSE-MIT", "LICENSE-CC-BY-4.0", "SHA256SUMS"])
                 sums = bundle.read("SHA256SUMS").decode("ascii").splitlines()
                 self.assertEqual(sums, [f"{sha256(bundle.read(name)).hexdigest()}  {name}"
                                         for name in bundle.namelist() if name != "SHA256SUMS"])
                 self.assertIn("新字源字形表", bundle.read("shinjigen.html").decode("utf-8"))
-                for name in ("NOTICE.txt", "DATABASE.md"):
+                for name in (*sj.NOTICES, "DATABASE.md"):
                     self.assertEqual(bundle.read(name), (sj.ROOT / name).read_bytes())
             original = archive.read_bytes()
             self.assertEqual(sj.package(self.rows, directory).read_bytes(), original)
@@ -1529,7 +1530,10 @@ class DatabaseTest(unittest.TestCase):
             html = (directory / "shinjigen.html").read_text(encoding="utf-8")
             notice = (sj.ROOT / "NOTICE.txt").read_text(encoding="utf-8").strip()
             self.assertIn("IPAの著作物", notice)
+            self.assertIn("https://creativecommons.org/licenses/by/4.0/", notice)
             self.assertIn(escape(notice), html)
+            mit = (sj.ROOT / "LICENSE-MIT").read_text(encoding="utf-8").strip()
+            self.assertIn(escape(mit), html)
             data = html.split("const data = ", 1)[1].split(";\n", 1)[0]
             self.assertEqual(json.loads(data), [list(r) for r in self.rows])
             with (directory / "shinjigen.tsv").open(encoding="utf-8", newline="") as f:

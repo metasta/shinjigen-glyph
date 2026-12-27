@@ -112,7 +112,7 @@ python3 shinjigen.py unlisted --category 象形図 'ちり取り 両手'
 python3 shinjigen.py package
 ```
 
-`build/shinjigen-glyph.zip` に上記の5ファイルと、データ仕様の `DATABASE.md`、出典と利用条件の `NOTICE.txt`、この7ファイルの照合用の `SHA256SUMS` を収めます。ZIPの内容は毎回元データから生成します。`build/` にある展開済みのファイルも更新するには、別途 `build` を実行してください。
+`build/shinjigen-glyph.zip` に上記の5ファイルと、データ仕様の `DATABASE.md`、出典の `NOTICE.txt`、`LICENSE`、`LICENSE-MIT`、`LICENSE-CC-BY-4.0`、照合用の `SHA256SUMS` を収めます。ZIPの内容は毎回元データから生成します。`build/` にある展開済みのファイルも更新するには、別途 `build` を実行してください。
 
 展開後にファイルの破損を調べるには、展開先で `shasum -a 256 -c SHA256SUMS`（macOS）または `sha256sum -c SHA256SUMS`（Linux）を実行します。
 
@@ -126,7 +126,13 @@ python3 shinjigen.py package
 
 ## 出典と利用について
 
-底本の抜粋、入力者の記述、照合資料の出典は [NOTICE.txt](NOTICE.txt) にまとめました。IPAの著作物である[MJ文字情報一覧表 Ver.006.02](https://moji.or.jp/mojikiban/mjlist/)のライセンスは[CC BY-SA 2.1 日本](https://creativecommons.org/licenses/by-sa/2.1/jp/)です。本プロジェクト全体のライセンスは設定していません。
+プログラムには [MIT License](LICENSE-MIT)、metasta が権利を持つ調査データの選択・配列、入力者註、文書などには [CC BY 4.0](LICENSE-CC-BY-4.0) を適用します。[適用範囲](LICENSE)と[出典・利用条件](NOTICE.txt)をご確認ください。
+
+底本の表現や第三者の資料は許諾の対象外です。備考や関係の根拠文には底本の抜粋・要約が含まれます。照合に使った[MJ文字情報一覧表 Ver.006.02](https://moji.or.jp/mojikiban/mjlist/)はIPAの著作物で、[CC BY-SA 2.1 日本](https://creativecommons.org/licenses/by-sa/2.1/jp/)で提供されています。
+
+独自の調査データを共有するときの表示例です。変更した場合は「見出しの一部を抽出し、列名を変更しました」のように追記してください。
+
+> [新字源字形表（metasta）](https://github.com/metasta/shinjigen-glyph) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 
 ## 修正と再検査
 

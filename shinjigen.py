@@ -1436,7 +1436,8 @@ def build(rows, directory, relations=None):
                 ))
         html = Path(temp) / "shinjigen.html"
         template = (ROOT / "util" / "viewer.html.in").read_text(encoding="utf-8")
-        template = template.replace("<!--NOTICE-->", escape(notice))
+        mit = (ROOT / "LICENSE-MIT").read_text(encoding="utf-8").strip()
+        template = template.replace("<!--NOTICE-->", escape(notice + "\n\n" + mit))
         for marker, records in (("/*ENTRIES*/[]", rows), ("/*RELATIONS*/[]", relations),
                                 ("/*COMPONENTS*/{}", components), ("/*UNLISTED*/[]", unlisted),
                                 ("/*FORMER*/{}", FORMER_DESCRIPTIONS)):
@@ -1452,6 +1453,9 @@ EXPORTS = ("shinjigen.html", "shinjigen.tsv", "shinjigen.relations.tsv",
            "shinjigen.unlisted.tsv", "shinjigen.sqlite3")
 
 
+NOTICES = ("NOTICE.txt", "LICENSE", "LICENSE-MIT", "LICENSE-CC-BY-4.0")
+
+
 def package(rows, directory, relations=None):
     directory.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=directory) as temp:
@@ -1460,7 +1464,7 @@ def package(rows, directory, relations=None):
         archive = stage / "shinjigen-glyph.zip"
         sums = []
         with ZipFile(archive, "w") as bundle:
-            for name in (*EXPORTS, "DATABASE.md", "NOTICE.txt"):
+            for name in (*EXPORTS, "DATABASE.md", *NOTICES):
                 path = (stage if name in EXPORTS else ROOT) / name
                 data = path.read_bytes()
                 sums.append(f"{sha256(data).hexdigest()}  {name}\n")
