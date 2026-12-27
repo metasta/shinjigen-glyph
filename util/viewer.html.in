@@ -55,7 +55,7 @@ mark{background:#ffe29b;color:inherit;border-radius:2px}
  padding:10px 14px;background:white;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
 .unlisted .glyph{font-size:26px;vertical-align:middle}
 .unlisted .code{display:inline-block;margin-left:14px;color:var(--muted)}
-.unlisted .place{text-align:right;font-size:13px;white-space:nowrap}
+.unlisted>.place{text-align:right;font-size:13px;white-space:nowrap}
 nav.single button{display:none}
 .hit{box-shadow:inset 4px 0 #bc4b32}
 @media(max-width:680px){
@@ -63,10 +63,11 @@ nav.single button{display:none}
  .entry{padding:10px 8px;gap:7px;grid-template-columns:52px 58px 42px 1fr}
  .entry>.note{grid-column:1/-1}
  .note:empty{display:none}
- .filters input{flex-basis:100%;min-width:0}
- .filters select{flex:1;padding:7px 4px;min-width:0}
+ .filters input{order:-2;flex:1 0 60%;min-width:0}
+ .filters select{flex:1 0 41%;padding:7px 4px;min-width:0}
  .filters{gap:6px}
- #reset{padding:7px 8px}
+ #mode{flex:1.15 0 46%}
+ #reset{order:-1;padding:7px 8px}
  .glyph{font-size:33px}
  .num,.code{font-size:13px}
  #summary{flex-basis:100%}
@@ -84,6 +85,9 @@ nav.single button{display:none}
 <select id="mode" aria-label="検索対象"><option value="key">漢字・番号</option><option value="note">備考全体</option><option value="source">底本の記述</option><option value="comment">入力者註</option><option value="related">関連字</option><option value="relation">字形間の関係</option><option value="unlisted">見出しのない字形</option><option value="page">本文ページ</option></select>
 <select id="kind" aria-label="種別"><option value="">すべての種別</option></select>
 <select id="type" aria-label="関係の種類" hidden><option value="">すべての関係</option></select>
+<select id="category" aria-label="字形説明の分類" hidden>
+<option value="">すべての字形</option><option value="all">字形説明のみ</option>
+</select>
 <button id="reset">クリア</button>
 </div>
 <p id="hint"></p>
@@ -96,6 +100,7 @@ nav.single button{display:none}
 <button data-mode="comment" data-value="酉 はね">註で「酉」「はね」</button>
 <button data-mode="relation" data-value="">字形間の関係</button>
 <button data-mode="unlisted" data-value="">見出しのない字形</button>
+<button data-mode="unlisted" data-category="象形図" data-value="両手">象形図で「両手」</button>
 <button data-mode="relation" data-value="陜">「陜」の別字と俗字</button>
 <button data-mode="relation" data-value="桼">「漆」の原字</button>
 <button data-mode="relation" data-value="厂">略字「厂」が表す四字</button>
@@ -136,7 +141,7 @@ const fields = {
   comment:["例　酉 はね","入力者の観察や提案を検索します。空白で区切ると、すべての語を含む行に絞れます。"],
   related:["例　兔、叱","入力者註に「関連字」として明記した字で引きます。空欄で一覧を表示します。"],
   relation:["漢字・番号で絞り込み（例　汩）","二字のどちらからも引けます。「+人」のように先頭に + を付けると、加えた部品で探せます。見出しでの分類は「漢字・番号」の「種別」で調べられます。相手を特定できない説明は「底本の記述」で探せます。"],
-  unlisted:["漢字・番号・字形説明（例　横画）","関係の表にある見出しのない字形を、本文の初出順に示します。字形や構成の一部でも探せます。字形を選ぶと関係と出典を読めます。"],
+  unlisted:["漢字・番号・字形説明（例　横画）","初出のページ順に示します。「字形説明のみ」か分類を選ぶと、文字を特定せずに記録した形を絞り込めます。空白で区切るとすべての語を含むものが見つかります。字形を選ぶと出典を読めます。"],
   page:["本文ページ（例 643）","本文のページ番号を半角数字で入力してください。"]
 };
 const byParent = new Map(), notes = new Map(), references = new Map();
@@ -149,6 +154,7 @@ for(const row of data){
   notes.set(row[0],{source:source.replace(/;$/,""),comment});
 }
 for(const name of new Set(data.map(r=>r[5]))) $("kind").add(new Option(name,name));
+for(const name of new Set(unlisted.map(row=>row[6]).filter(Boolean))) $("category").add(new Option(name,name));
 // 同じ関係を別の項目でも説明しているときは、出典をまとめて表示する。
 const facts=new Map(), partners=new Map();
 for(const [a,ga,kind,b,gb,qualifier,source,section,page,evidence] of relations){
@@ -186,12 +192,13 @@ function part(container,cls,text){
   container.append(el);
   return el;
 }
-function fragment(q,mode="key",kind="",offset=0,type=""){
+function fragment(q,mode="key",kind="",offset=0,type="",category=""){
   const params=new URLSearchParams();
   if(q) params.set("q",q);
   if(mode!=="key") params.set("mode",mode);
   if(kind && mode!=="relation" && mode!=="unlisted") params.set("kind",kind);
   if(type && mode==="relation") params.set("type",type);
+  if(category && mode==="unlisted") params.set("category",category);
   if(offset) params.set("start",offset);
   return params.toString()?"#"+params:"";
 }
@@ -559,20 +566,32 @@ function renderRelations(q,out){
   }
 }
 function renderUnlisted(q,out){
-  const key=q.toUpperCase();
-  const hits=unlisted.filter(([glyph,ucs,mj,d])=>
-    glyph.includes(q) || (d && [d,"※("+d+")","［"+d+"］"].some(s=>s.includes(q))) ||
-    (key!=="-" && (ucs===key || mj===key)));
+  const filter=$("category").value;
+  const terms=q.split(/\s+/);
+  const hits=unlisted.filter(([glyph,ucs,mj,d,,,category,description])=>{
+    if(filter && (filter==="all" ? !category : category!==filter)) return false;
+    const fields=[glyph,category,description];
+    if(d) fields.push(d,"※("+d+")","［"+d+"］");
+    return terms.every(term=>fields.some(s=>s.includes(term)) ||
+      (term!=="-" && [ucs,mj].includes(term.toUpperCase())));
+  });
   const end=paginate(hits.length,"見出しのない字形 "+hits.length+"種類","件目");
   if(!hits.length) part(out,"note","該当する字形がありません。「漢字・番号」や「備考全体」でも検索できます。");
-  for(const [glyph,ucs,mj,d,count,page] of hits.slice(start,end)){
+  for(const [glyph,ucs,mj,d,count,page,category,description] of hits.slice(start,end)){
     const row=part(out,"unlisted","");
     const label=part(row,"note","");
     const link=document.createElement("a");
     link.href=fragment(mj==="-"?glyph:mj,"relation");
-    link.textContent=glyph;
+    if(category){
+      const tag=document.createElement("span");
+      tag.className="label";
+      tag.textContent=category;
+      label.append(tag);
+    }
+    link.textContent=description || glyph;
     if(ucs!=="-" && [...glyph].length<=2) link.className="glyph";
     label.append(link);
+    if(description && glyph!=="［"+description+"］") part(label,"place","関係の表　"+glyph);
     const code=document.createElement("span");
     code.className="code";
     code.textContent=[ucs,mj].filter(k=>k!=="-").join("　");
@@ -588,6 +607,7 @@ function render(){
   [$("query").placeholder,$("hint").textContent]=fields[mode];
   $("kind").hidden=mode==="relation" || mode==="unlisted";
   $("type").hidden=mode!=="relation";
+  $("category").hidden=mode!=="unlisted";
   const out=$("results");
   out.replaceChildren();
   if(mode==="relation") return renderRelations(q,out);
@@ -631,13 +651,13 @@ function render(){
 }
 function update(){
   render();
-  const hash=fragment($("query").value,$("mode").value,$("kind").value,start,$("type").value);
+  const hash=fragment($("query").value,$("mode").value,$("kind").value,start,$("type").value,$("category").value);
   history.replaceState(null,"",location.href.split("#")[0]+hash);
 }
 function restore(){
   const params=new URLSearchParams(location.hash.slice(1));
   $("query").value=params.get("q")||"";
-  for(const id of ["mode","kind","type"]){
+  for(const id of ["mode","kind","type","category"]){
     $(id).value=params.get(id)||"";
     if($(id).selectedIndex<0) $(id).selectedIndex=0;
   }
@@ -646,7 +666,8 @@ function restore(){
   render();
 }
 function refresh(){start=0;update()}
-function setQuery(q,mode,type=""){
+function setQuery(q,mode,type="",category=""){
+  $("category").value=category;
   $("mode").value=mode;
   $("kind").value="";
   $("type").value=type;
@@ -656,10 +677,12 @@ function setQuery(q,mode,type=""){
 $("query").oninput=refresh;
 $("mode").onchange=()=>{
   if(["relation","unlisted"].includes($("mode").value)) $("kind").value="";
+  if($("mode").value!=="unlisted") $("category").value="";
   if($("mode").value!=="relation") $("type").value="";
   refresh();
 };
 $("type").onchange=refresh;
+$("category").onchange=refresh;
 $("kind").onchange=refresh;
 $("reset").onclick=()=>setQuery("","key");
 $("previous").onclick=()=>{start-=limit;update()};
@@ -668,7 +691,7 @@ const narrow=matchMedia("(max-width:680px)");
 $("examples").open=!narrow.matches;
 for(const b of document.querySelectorAll(".examples button")){
   b.onclick=()=>{
-    setQuery(b.dataset.value??b.textContent,b.dataset.mode||"key",b.dataset.type);
+    setQuery(b.dataset.value??b.textContent,b.dataset.mode||"key",b.dataset.type,b.dataset.category);
     if(narrow.matches) $("examples").open=false;
   };
 }
