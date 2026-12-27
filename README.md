@@ -4,9 +4,11 @@
 
 全10,021件のうち、親字と新字が合わせて7,272件、これらに付く旧字・本字・古字・別体・俗字・誤字が2,749件です。「誤字」も辞書での分類です。新字・旧字の区別は底本に従っており、2010年の常用漢字表改定後の扱いと異なる場合があります。
 
+字形を検索して根拠を確かめるには研究版を、備考や根拠文を含めずに集計・照合するには[再利用版](REUSE.md)をお使いください。[両版の作り方](#配布用zipを作る)と[利用条件](#出典と利用について)を以下にまとめています。
+
 ## 字形を引く
 
-配布用の `shinjigen-glyph.zip` を入手した場合は展開してください。閲覧用の `shinjigen.html` が手元にあれば、ブラウザで開くだけで検索できます。通信は不要です。リポジトリのソースから作る場合は、ルートで次のコマンドを実行し、`build/shinjigen.html` を開きます。Python 3.9以降の標準ライブラリだけを使います。
+研究版の `shinjigen-glyph.zip` を入手した場合は展開してください。閲覧用の `shinjigen.html` が手元にあれば、ブラウザで開くだけで検索できます。通信は不要です。リポジトリのソースから作る場合は、ルートで次のコマンドを実行し、`build/shinjigen.html` を開きます。Python 3.9以降の標準ライブラリだけを使います。
 
 ```sh
 python3 shinjigen.py build
@@ -108,11 +110,14 @@ python3 shinjigen.py unlisted --category 象形図 'ちり取り 両手'
 
 ## 配布用ZIPを作る
 
-```sh
-python3 shinjigen.py package
-```
+| 用途 | コマンド | `build/` にできるZIP |
+| --- | --- | --- |
+| 研究版で備考や根拠まで確認する | `python3 shinjigen.py package` | `shinjigen-glyph.zip` |
+| 再利用版で字形を照合・集計する | `python3 shinjigen.py reuse` | `shinjigen-glyph-reuse.zip` |
 
-`build/shinjigen-glyph.zip` に上記の5ファイルと、データ仕様の `DATABASE.md`、出典の `NOTICE.txt`、`LICENSE`、`LICENSE-MIT`、`LICENSE-CC-BY-4.0`、照合用の `SHA256SUMS` を収めます。ZIPの内容は毎回元データから生成します。`build/` にある展開済みのファイルも更新するには、別途 `build` を実行してください。
+研究版には上記の5ファイルと [DATABASE.md](DATABASE.md) を収めます。再利用版には備考・根拠文・限定文を除いたTSV 3点とSQLite、[REUSE.md](REUSE.md) を収めます。限定の有無と研究版の参照先を残しているので、語義や時代などの条件は同じコミットから作った研究版で確認できます。
+
+どちらにも `NOTICE.txt`、`LICENSE`、`LICENSE-MIT`、`LICENSE-CC-BY-4.0`、照合用の `SHA256SUMS` が入ります。ZIPの内容は毎回元データから生成します。`build` コマンドで更新できるのは研究版の5ファイルです。再利用版の各ファイルはZIPを展開して取り出してください。
 
 展開後にファイルの破損を調べるには、展開先で `shasum -a 256 -c SHA256SUMS`（macOS）または `sha256sum -c SHA256SUMS`（Linux）を実行します。
 

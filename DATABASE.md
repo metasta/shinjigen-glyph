@@ -1,6 +1,6 @@
 # 新字源字形表のデータ仕様とSQLの例
 
-配布用ZIPを展開した場合は `shinjigen.sqlite3` をSQLiteで開くか、目的に合ったTSVを読み込みます。リポジトリから使う場合は `python3 shinjigen.py build` で同じファイルを `build/` に生成します。原典PDFは不要です。
+研究版の `shinjigen-glyph.zip` を展開した場合は `shinjigen.sqlite3` をSQLiteで開くか、目的に合ったTSVを読み込みます。リポジトリから使う場合は `python3 shinjigen.py build` で同じファイルを `build/` に生成します。原典PDFは不要です。
 
 | TSV | SQLiteの表 | 1行の単位 | データ行数 |
 | --- | --- | --- | ---: |

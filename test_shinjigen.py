@@ -1,4 +1,5 @@
 import csv
+import io
 import json
 import re
 import sqlite3
@@ -1472,7 +1473,7 @@ class DatabaseTest(unittest.TestCase):
                              sj.find_relations(self.rows, records, glyph))
 
     def test_documentation(self):
-        for name in ("README.md", "SEARCH.md", "DATABASE.md", "REVIEW.md"):
+        for name in ("README.md", "SEARCH.md", "DATABASE.md", "REVIEW.md", "REUSE.md"):
             doc = (sj.ROOT / name).read_text(encoding="utf-8")
             for link in re.findall(r"\]\(([^)]+)\)", doc):
                 if link.startswith(("https://", "http://")):
@@ -1521,6 +1522,76 @@ class DatabaseTest(unittest.TestCase):
             self.assertEqual(sj.package(self.rows, directory).read_bytes(), original)
             with self.assertRaises(ValueError):
                 sj.package(self.rows, directory, relations=[])
+            self.assertEqual(archive.read_bytes(), original)
+
+    def test_reuse_package(self):
+        records = sj.read_relations(self.rows)
+        columns = {
+            "entries": "position number mj ucs glyph parent kind page",
+            "relations": ("citation_id relation_id subject subject_glyph relation object "
+                          "object_glyph has_qualifier source_number section page"),
+            "unlisted": "glyph ucs mj citations first_page category",
+        }
+        with TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            archive = sj.package(self.rows, directory, reuse=True)
+            self.assertEqual(archive.name, "shinjigen-glyph-reuse.zip")
+            with ZipFile(archive) as bundle:
+                self.assertCountEqual(bundle.namelist(), [
+                    "reuse.entries.tsv", "reuse.relations.tsv", "reuse.unlisted.tsv",
+                    "shinjigen-reuse.sqlite3", "REUSE.md", "NOTICE.txt", "LICENSE",
+                    "LICENSE-MIT", "LICENSE-CC-BY-4.0", "SHA256SUMS"])
+                self.assertEqual(bundle.read("SHA256SUMS").decode("ascii").splitlines(),
+                                 [f"{sha256(bundle.read(n)).hexdigest()}  {n}"
+                                  for n in bundle.namelist() if n != "SHA256SUMS"])
+                db = bundle.extract("shinjigen-reuse.sqlite3", directory)
+                with closing(sqlite3.connect(db)) as con:
+                    self.assertEqual(con.execute("PRAGMA foreign_key_check").fetchall(), [])
+                    self.assertEqual(con.execute("PRAGMA integrity_check").fetchone(), ("ok",))
+                    self.assertEqual(con.execute("SELECT value FROM metadata WHERE key='notice'").fetchone(),
+                                     (bundle.read("NOTICE.txt").decode("utf-8").strip(),))
+                    for table, fields in columns.items():
+                        cursor = con.execute(f"SELECT * FROM {table} ORDER BY rowid")
+                        self.assertEqual([c[0] for c in cursor.description], fields.split())
+                        tsv = io.StringIO(bundle.read(f"reuse.{table}.tsv").decode("utf-8"))
+                        reader = csv.reader(tsv, delimiter="\t")
+                        self.assertEqual(next(reader), fields.split())
+                        self.assertEqual(list(reader), [
+                            ["" if v is None else str(v) for v in row] for row in cursor])
+                    self.assertEqual([n for n, in con.execute("SELECT number FROM entries ORDER BY position")],
+                                     [r.number for r in self.rows])
+                    self.assertEqual(dict(con.execute("SELECT glyph, citations FROM unlisted")),
+                                     {r.glyph: r.citations for r in sj.unlisted_index(records)})
+                    links = con.execute("SELECT * FROM relations ORDER BY citation_id").fetchall()
+                    self.assertEqual(len(links), len(records))
+                    groups = {}
+                    for i, (link, r) in enumerate(zip(links, records), 1):
+                        self.assertEqual(link[0], i)
+                        self.assertEqual(groups.setdefault(r[:6], link[1]), link[1])
+                        self.assertEqual((link[2] or "-", link[3], link[4], link[5] or "-", link[6]), r[:5])
+                        self.assertEqual(link[7:], (int(r.qualifier != "-"), r.source_number, r.section, r.page))
+                    self.assertEqual(len(set(groups.values())), len(groups))
+                    guide = bundle.read("REUSE.md").decode("utf-8")
+                    example, totals = re.findall(r"```sql\n(.*?)```", guide, re.S)
+                    self.assertEqual(con.execute(example).fetchone()[1:5], ("仙", "俗字", "僊", 1))
+                    self.assertEqual(con.execute(totals).fetchone(), (1668, 1563))
+
+    def test_reuse_excludes_prose(self):
+        rows = list(self.rows)
+        records = list(sj.read_relations(rows))
+        rows[0] = rows[0]._replace(note="備考の非収録テスト")
+        records[0] = records[0]._replace(qualifier="限定の非収録テスト", evidence="根拠の非収録テスト")
+        with TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "reuse.entries.tsv").write_text("既存の非収録テスト", encoding="utf-8")
+            archive = sj.package(rows, directory, records, reuse=True)
+            with ZipFile(archive) as bundle:
+                for name in bundle.namelist():
+                    self.assertFalse("非収録テスト".encode() in bundle.read(name), name)
+            original = archive.read_bytes()
+            self.assertEqual(sj.package(rows, directory, records, reuse=True).read_bytes(), original)
+            with self.assertRaises(ValueError):
+                sj.package(rows, directory, [], reuse=True)
             self.assertEqual(archive.read_bytes(), original)
 
     def test_exports(self):

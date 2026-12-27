@@ -1456,16 +1456,89 @@ EXPORTS = ("shinjigen.html", "shinjigen.tsv", "shinjigen.relations.tsv",
 NOTICES = ("NOTICE.txt", "LICENSE", "LICENSE-MIT", "LICENSE-CC-BY-4.0")
 
 
-def package(rows, directory, relations=None):
+REUSE_EXPORTS = ("reuse.entries.tsv", "reuse.relations.tsv", "reuse.unlisted.tsv",
+                 "shinjigen-reuse.sqlite3")
+
+
+def reuse_relations(relations):
+    # 限定文は出力しない。限定だけが異なる関係も別の番号で区別する。
+    ids = {}
+    for citation_id, r in enumerate(relations, 1):
+        relation_id = ids.setdefault(r[:6], len(ids) + 1)
+        yield (citation_id, relation_id, None if r.subject == "-" else r.subject,
+               r.subject_glyph, r.relation, None if r.object == "-" else r.object,
+               r.object_glyph, int(r.qualifier != "-"), r.source_number, r.section, r.page)
+
+
+def build_reuse(rows, directory, relations):
+    # 研究版から列を削除すると、空き領域に元の文章が残り得る。
+    # 新しいDBに必要な値だけを入れ、その内容からTSVも作る。
+    unlisted = unlisted_index(relations)
+    with closing(sqlite3.connect(directory / "shinjigen-reuse.sqlite3")) as con:
+        con.executescript("""
+            PRAGMA foreign_keys = ON;
+            CREATE TABLE metadata (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
+            CREATE TABLE entries (
+                position INTEGER PRIMARY KEY, number TEXT NOT NULL UNIQUE,
+                mj TEXT UNIQUE, ucs TEXT, glyph TEXT, parent TEXT NOT NULL REFERENCES entries(number),
+                kind TEXT NOT NULL, page INTEGER NOT NULL
+            );
+            CREATE INDEX by_parent ON entries(parent);
+            CREATE INDEX by_glyph ON entries(glyph);
+            CREATE TABLE relations (
+                citation_id INTEGER PRIMARY KEY, relation_id INTEGER NOT NULL,
+                subject TEXT REFERENCES entries(number), subject_glyph TEXT NOT NULL,
+                relation TEXT NOT NULL, object TEXT REFERENCES entries(number),
+                object_glyph TEXT NOT NULL, has_qualifier INTEGER NOT NULL,
+                source_number TEXT NOT NULL REFERENCES entries(number),
+                section TEXT NOT NULL, page INTEGER NOT NULL
+            );
+            CREATE INDEX by_subject ON relations(subject);
+            CREATE INDEX by_object ON relations(object);
+            CREATE INDEX by_relation ON relations(relation_id);
+            CREATE TABLE unlisted (
+                glyph TEXT PRIMARY KEY NOT NULL, ucs TEXT, mj TEXT,
+                citations INTEGER NOT NULL, first_page INTEGER NOT NULL, category TEXT
+            );
+        """)
+        with con:
+            notice = (ROOT / "NOTICE.txt").read_text(encoding="utf-8").strip()
+            con.execute("INSERT INTO metadata VALUES ('notice', ?)", (notice,))
+            con.executemany("INSERT INTO entries VALUES (?,?,?,?,?,?,?,?)", (
+                (i, r.number, None if r.mj == "--------" else r.mj,
+                 None if r.ucs == "-" else r.ucs, None if r.glyph == "-" else r.glyph,
+                 r.parent, r.kind, r.page) for i, r in enumerate(rows, 1)
+            ))
+            con.executemany("INSERT INTO relations VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                            reuse_relations(relations))
+            con.executemany("INSERT INTO unlisted VALUES (?,?,?,?,?,?)", (
+                (r.glyph, None if r.ucs == "-" else r.ucs, None if r.mj == "-" else r.mj,
+                 r.citations, r.first_page, r.category or None) for r in unlisted
+            ))
+        for table in ("entries", "relations", "unlisted"):
+            cursor = con.execute(f"SELECT * FROM {table} ORDER BY rowid")
+            with (directory / f"reuse.{table}.tsv").open("w", encoding="utf-8", newline="") as f:
+                write_tsv(cursor, f, [col[0] for col in cursor.description])
+
+
+def package(rows, directory, relations=None, *, reuse=False):
+    if relations is None:
+        relations = read_relations(rows)
     directory.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=directory) as temp:
         stage = Path(temp)
-        build(rows, stage, relations)
-        archive = stage / "shinjigen-glyph.zip"
+        if reuse:
+            build_reuse(rows, stage, relations)
+            exports, guide = REUSE_EXPORTS, "REUSE.md"
+            archive = stage / "shinjigen-glyph-reuse.zip"
+        else:
+            build(rows, stage, relations)
+            exports, guide = EXPORTS, "DATABASE.md"
+            archive = stage / "shinjigen-glyph.zip"
         sums = []
         with ZipFile(archive, "w") as bundle:
-            for name in (*EXPORTS, "DATABASE.md", *NOTICES):
-                path = (stage if name in EXPORTS else ROOT) / name
+            for name in (*exports, guide, *NOTICES):
+                path = (stage if name in exports else ROOT) / name
                 data = path.read_bytes()
                 sums.append(f"{sha256(data).hexdigest()}  {name}\n")
                 # ファイルの更新日時や絶対パスをZIPに持ち込まない。
@@ -1480,6 +1553,7 @@ def main():
     commands.add_parser("check", help="全行を検査")
     commands.add_parser("build", help="build/ に HTML、TSV と SQLite を生成")
     commands.add_parser("package", help="閲覧用HTMLとデータを作り直して配布用ZIPにまとめる")
+    commands.add_parser("reuse", help="備考・根拠文・限定文を除いた再利用版ZIPを生成")
     query = commands.add_parser("find", help="検字番号・MJ文字図形名・UCS・漢字で親字と異体字を検索")
     query.add_argument("key", nargs="?", help="検索語。底本の記述・入力者註・関連字は省略すると一覧")
     target = query.add_mutually_exclusive_group()
@@ -1523,8 +1597,8 @@ def main():
             return 0 if hits else 1
         if args.command == "check":
             check_descriptions(relations, read_descriptions())
-        if args.command == "package":
-            path = package(rows, ROOT / "build", relations)
+        if args.command in ("package", "reuse"):
+            path = package(rows, ROOT / "build", relations, reuse=args.command == "reuse")
             print(f"配布用ZIPを生成しました　{path.name}")
         if args.command == "build":
             build(rows, ROOT / "build", relations)
